@@ -484,12 +484,36 @@ direct app, not proof of immediate broker-crash cleanup or of the
 miracle-wm bootstrap. The crash left the opt-in broker unit failed; it was
 not automatically restarted.
 
+**Miracle-wm SSH-context control, active on the same VM:** the VM manually
+connected `miracle-wm:hardware-observe`, `login-session-control` and
+`raw-input` to Core; `opengl` and `session-manager` were already connected.
+`desktop` and `desktop-legacy` had no implicit Core slot and stayed
+unconnected. The `login-test` SSH session had no graphical seat
+(`XDG_SEAT` empty). With the opt-in broker restarted, the confined GDM-app
+client requested the registered `miracle-wm.miracle-wm-snap` entry from
+`miracle-wm-org/miracle-wm` branch `bboozzoo/desktop-login-experiment`
+commit `cde1dd30ff863e0a61e1e983c7f012ec86b3890b` (snap revision `x1`).
+The broker's system unit had `MainPID=56591`; after the five-second
+Documents-portal warning, its journal recorded Mir's
+`Exception while creating graphics platform` / `Failed to find any
+platforms for current system`. Kernel audit for that PID recorded
+`snap.miracle-wm.miracle-wm-session` as UID 1000 and AppArmor-denied reads
+of `libxkbcommon.so.0.13.1`, `libpcre2-8.so.0.14.0` and `libm.so.6`
+under `/snap/core26/750/usr/lib/x86_64-linux-gnu/`. Mir server-platform
+modules were present in the miracle-wm snap. The unit exited status 1
+(after about seven seconds); the client returned 1 through its completion
+path. No miracle-wm process remained, host GDM stayed active and the opt-in
+broker was stopped. **Inference, not established cause:** the missing
+logind seat and denied base-library reads are both possible contributors;
+no plugin-load trace or successful graphics setup was captured.
+
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
-miracle-wm compositor, automatic user-unit registration/startup, real
-graphical logout, reliable broker-crash cleanup, refresh during an active
-login, or stock-`core26` boot was tested. The only broker Launch targets
-were the bounded short-lived probe app; completion and proxy Stop were
-observed for that app, not for a forked desktop leader.
+successful miracle-wm compositor/graphical seat, automatic user-unit
+registration/startup, real graphical logout, reliable broker-crash cleanup,
+refresh during an active login, or stock-`core26` boot was tested. Broker
+Launch, completion and proxy Stop were verified for the short-lived direct
+probe app; miracle-wm's only observed Launch exited on graphics-platform
+failure, not an interactive desktop lifetime.
 The model's device-serial request failed for the custom brand; seeding and
 host GDM nevertheless reached active state. A snap-store unknown-interface
 warning was also present; neither warning was investigated as a login

@@ -369,7 +369,10 @@ On 2026-11-24, **active source work, not a working login**:
   and `session/usr/share/wayland-sessions/miracle-wm-snap.desktop` package a
   strict provider and confined bootstrap; the amd64 snap built. Its user units
   were registered only by temporary, revision-pinned VM links, **not** by
-  snapd-owned host user-unit registration.
+  snapd-owned host user-unit registration. A bounded broker launch from an
+  SSH user reached the strictly confined compositor, but Mir could not
+  find a graphics platform; base-library AppArmor denials and the absent
+  graphical seat need separate checks before claiming a working session.
 - `canonical/gnome-desktop-runtime`, same branch, commits `e6b4bec08c` and
   `fa92c5d29e`: `snap/snapcraft.yaml` stages GDM PAM files, a **disabled**
   confined daemon with app-scoped login/session plugs, and the confined
