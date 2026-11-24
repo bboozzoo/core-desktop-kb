@@ -351,12 +351,13 @@ On 2026-11-24, **active source work, not a working login**:
 - `canonical/ubuntu-core-desktop-snapd`, branch
   `bboozzoo/desktop-login-experiment`, commits `08648252d1`, `bb6dee1a16`,
   `28b17d2ddf`, `4568856e3b`, `c247320180`, `3f5fbcb1e5` and
-  `d7f98c7dae` and `b64cf8ce67`:
+  `d7f98c7dae`, `b64cf8ce67` and `772a3b5158`:
   `interfaces/builtin/{login_manager,session_manager,desktop_session}.go`,
   `cmd/snap-update-ns/change.go` and `daemon/api_desktop_sessions.go` provide
   app-only role declarations (including rejection of component hooks),
   validated per-file mount intent and a root-only, point-in-time
-  connected-app/revision query and narrowly scoped broker D-Bus rules.
+  connected-app/revision query and narrowly scoped broker D-Bus calls and
+  broker-loss receive rules.
   The latter do not authenticate PAM, validate method arguments or make the
   Base launch service available. Focused package tests, mount
   retry regression and vet passed. The full host-Go daemon suite has an

@@ -337,6 +337,17 @@ the desktop-session connection persisted. There was **no installed Base
 broker service** in this older boot base, so no broker D-Bus call, launch or
 login was exercised by this policy check.
 
+**Broker-loss policy gate:** the overlay was then actively refreshed to snapd
+revision `x5` from branch `bboozzoo/desktop-login-experiment` commit
+`772a3b5158df81faf6feeb3a416e1b0895ee5f7f` (artifact SHA-256
+`971aa4ef3be480a1fcfbebf75cdc7d17df7365affc99f36e0ee21232da1579aa`).
+Generated AppArmor policy for `gnome-desktop-runtime.gdm` now also contained
+a system-bus `NameOwnerChanged` receive rule from `org.freedesktop.DBus`;
+the separate greeter app profile did not. Both manually connected session
+providers remained connected, host GDM stayed active and snap GDM inactive.
+No broker was started, so signal delivery on an actual broker restart was
+**not** verified by this profile inspection.
+
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
 independent session launch, miracle-wm compositor, automatic user-unit
 registration/startup, logout, broker process, refresh or stock-`core26` boot
