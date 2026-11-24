@@ -330,7 +330,16 @@ process. For the proposed proxy-to-leader lifetime link, `StopUnit` is
 therefore conditional on proving the *actual* confined leader remains that
 unit's `MainPID`. Before GDM activation, verify this for the registered
 bootstrap, stop on proxy loss and completion on leader exit; broker crash
-recovery and revision changes remain separate unverified gates.
+recovery and revision changes remain separate unverified gates. The owner
+accepted a **manually opted-in, disposable-VM-only Launch API** despite a
+possible orphan if the app forks or validation fails after PID 1 starts it.
+Do not treat `RuntimeMaxSec` on the launching system unit as a bound for a
+detached snap scope; keep root SSH recovery and monitor the actual leader
+for this trial. Do not enable confined GDM or claim working logout from that
+API. **Upstream design question:** could the broker allocate a snap-named
+scope which snapd then adopts, preserving snap process tracking, device-cgroup
+mediation and systemd ownership? This is a TODO for discussion, not an
+implemented behavior or a local cgroup naming workaround.
 The current VM launcher uses QEMU `-snapshot`. The owner approved creating
 an independent, non-destructive persistent overlay/VM for a boot-base
 replacement; the existing VM and disks should remain unchanged.
@@ -342,11 +351,14 @@ On 2026-11-24, **active source work, not a working login**:
 - `canonical/ubuntu-core-desktop-snapd`, branch
   `bboozzoo/desktop-login-experiment`, commits `08648252d1`, `bb6dee1a16`,
   `28b17d2ddf`, `4568856e3b`, `c247320180`, `3f5fbcb1e5` and
-  `d7f98c7dae`: `interfaces/builtin/{login_manager,session_manager,desktop_session}.go`,
+  `d7f98c7dae` and `b64cf8ce67`:
+  `interfaces/builtin/{login_manager,session_manager,desktop_session}.go`,
   `cmd/snap-update-ns/change.go` and `daemon/api_desktop_sessions.go` provide
   app-only role declarations (including rejection of component hooks),
   validated per-file mount intent and a root-only, point-in-time
-  connected-app/revision query. Focused package tests, mount
+  connected-app/revision query and narrowly scoped broker D-Bus rules.
+  The latter do not authenticate PAM, validate method arguments or make the
+  Base launch service available. Focused package tests, mount
   retry regression and vet passed. The full host-Go daemon suite has an
   unrelated JSON-error-text mismatch; no live namespace update was tested.
 - `miracle-wm-org/miracle-wm`, branch `bboozzoo/desktop-login-experiment`,

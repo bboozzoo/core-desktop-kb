@@ -307,6 +307,19 @@ case exercised the registered miracle-wm bootstrap, GDM's PAM login or
 broker-crash recovery. The disposable test snap and build files were left
 in place; no user artifacts were removed.
 
+**Policy-only broker gate:** the overlay was then actively refreshed to snapd
+revision `x4`, built from `canonical/ubuntu-core-desktop-snapd` branch
+`bboozzoo/desktop-login-experiment` commit `b64cf8ce67627af4193074393b46acb771f655b2`
+(artifact SHA-256
+`ef9293c1ed6e78da4ec9b1b5f1e85600cbe3022fdd1b92a4b961f33c1c59cf65`).
+The generated `snap.gnome-desktop-runtime.gdm` AppArmor profile contained
+system-bus `Lookup`, `Launch`, `Stop` send and `Finished` receive rules for
+the fixed broker name/path; the separate GNOME greeter app profile did not.
+The host GDM service remained active, the confined GDM daemon inactive and
+the desktop-session connection persisted. There was **no installed Base
+broker service** in this older boot base, so no broker D-Bus call, launch or
+login was exercised by this policy check.
+
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
 independent session launch, miracle-wm compositor, automatic user-unit
 registration/startup, logout, broker process, refresh or stock-`core26` boot
