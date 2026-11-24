@@ -245,9 +245,18 @@ Host GDM stayed active and the snap GDM daemon inactive;
 the three manual connections persisted. This verifies the bounded **portal
 method reply** and snap-shell startup, not the compositor, a graphical seat
 or the proposed broker. The deadline does not bound initial session-bus
-connection/authentication. The refreshed artifact predates the later
-app-only-role hardening; testing it is not approval of unscoped privileged
-plugs.
+connection/authentication. That `x2` artifact predates the later app-only-role hardening. The VM was
+then actively refreshed to snapd revision `x3`, built from the experiment
+branch at `d7f98c7daed8f41340324ccee7f63e6e7f115832` (artifact SHA-256
+`fc4ba62743538cc037bfe03b593393a5a186b39101787ef8bdadb70faec4fbeb`).
+The manual connections persisted, host GDM stayed active and the snap GDM
+daemon disabled. Generated AppArmor policy contained `JobRemoved` for
+`miracle-wm-session` but not for `miracle-wm` or `miraclemsg`; the GDM snap
+namespace still showed the session file. A normal-bus `miracle-wm-session`
+snap shell again started after a five-second portal warning. This checks
+runtime policy selection for those installed apps; no deliberately unscoped
+or component-hook snap was installed to test the hardening, and no GDM login
+or compositor was attempted.
 
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
 independent session launch, miracle-wm compositor, automatic user-unit
