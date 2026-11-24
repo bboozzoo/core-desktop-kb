@@ -274,6 +274,20 @@ request, the registered `miracle-wm-session` app, a graphical seat or a
 logout/lifetime test. `--pipe` relayed standard I/O; no PAM or extra file
 descriptors were passed.
 
+**Stop gate failed for that independent launch path:** a second short-lived
+`systemd-run --system --collect --pipe` proof started
+`snap run --shell miracle-wm.miraclemsg` as `login-test` under transient
+system unit `core-desktop-stop-proof-1795518276.service` (MainPID 29124).
+Its confined `sleep 12` child (PID 29197) ran instead in
+`user@1000.service/app.slice/snap.miracle-wm.miraclemsg-<UUID>.scope`.
+Stopping the *system* transient unit left PID 29197 alive after a one-second
+check. Root sent `SIGTERM` to that experiment-owned PID and confirmed it
+exited; host GDM stayed active. These are active VM observations on snapd
+revision `x3`, not proof about a graphical login or real compositor.
+`--pipe` relayed standard I/O but did **not** make stopping the launching
+unit terminate the independently tracked snap process. This test provides
+no cleanup link from that `StopUnit` to the snap leader/scope.
+
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
 independent session launch, miracle-wm compositor, automatic user-unit
 registration/startup, logout, broker process, refresh or stock-`core26` boot
