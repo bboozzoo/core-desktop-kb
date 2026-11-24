@@ -366,22 +366,35 @@ On 2026-11-24, **active source work, not a working login**:
   commit `cde1dd30ff`: `snap/snapcraft.yaml`, `session/usr/bin/miracle-wm-snap-session`
   and `session/usr/share/wayland-sessions/miracle-wm-snap.desktop` package a
   strict provider and confined bootstrap; the amd64 snap built. Its user units
-  are **not yet registered** with the independent host user manager.
-- `canonical/gnome-desktop-runtime`, same branch, commit `e6b4bec08c`:
-  `snap/snapcraft.yaml` stages GDM PAM files and a **disabled** confined
-  daemon with app-scoped login/session plugs. The amd64 snap built; its PAM,
-  credentials, seat/greeter and service handover have not been tested.
-- `canonical/core-base-desktop`, same branch, commits `8a4058c855` and
-  `6b1ea15042`: `session-broker/` contains tested read-only snapd lookup and
-  namespace-file verification code, **not** a launcher or lifetime broker.
-  The desktop variant packages a dormant read-only D-Bus service; it was not
-  the boot base of the VM check. System-D-Bus connection labels can gate a
-  trusted login app's lookup, but do not prove the current holder's PID,
-  mount namespace or session lifetime after descriptor transfer.
+  were registered only by temporary, revision-pinned VM links, **not** by
+  snapd-owned host user-unit registration.
+- `canonical/gnome-desktop-runtime`, same branch, commits `e6b4bec08c` and
+  `fa92c5d29e`: `snap/snapcraft.yaml` stages GDM PAM files, a **disabled**
+  confined daemon with app-scoped login/session plugs, and the confined
+  client in `login-client/`. Its amd64 snap built; the
+  [VM check](research-session-login.md#separate-2026-11-24-interface-smoke-vm)
+  verified the client's layout/executable path in the GDM app namespace.
+  PAM, credentials, seat and safe host-to-snap GDM handover remain untested.
+  Host GDM stop alone did not drain its independent greeter user scopes,
+  so a future refresh must account for those live snap processes.
+- `canonical/core-base-desktop`, same branch, commits `8a4058c855`,
+  `6b1ea15042`, `254c23d9dc`, `abab524ecf`, `1e16b2b3a8`, `bf5884ed32`
+  and `3c07b0e80d`: `session-broker/` contains tested snapd lookup,
+  recheck and namespace-file verification, plus a **manually opted-in,
+  disposable-VM-only** `systemd-run` Launch/Stop prototype with known
+  detached-scope cleanup limits. The packaged service remains dormant and
+  Lookup-only by default. It was hand-staged in the VM because the older
+  `core26-desktop` boot base lacks it. A confined GDM app shell reached the
+  read-only Lookup and obtained connected provider revisions; no Launch was
+  exercised. System-D-Bus labels can gate the trusted login app, but do not
+  prove the current holder's PID, mount namespace or lifetime after FD
+  transfer. The VM's D-Bus daemon returned a `ProcessFD`; using it for a
+  stronger identity check remains a separate unimplemented design option.
 
 A separate test image was built from the **older** `core26-desktop` payload,
 with the modified snapd and provider snaps. It booted and the three new
-connections, root-only query and per-file mount passed the
+connections, root-only query, multiple per-file mounts, an idle provider
+refresh, confined client layout and read-only broker Lookup passed the
 [active VM check](research-session-login.md#separate-2026-11-24-interface-smoke-vm).
 No confined GDM login or brokered launch was verified. Build artifacts,
 model signing material and VM images remain outside this knowledge base.

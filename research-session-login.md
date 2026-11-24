@@ -321,7 +321,17 @@ without disconnecting miracle-wm. The root-only snapd lookup for
 probe file at the same device/inode (`1819:8`) as its provider source while
 the miracle-wm file remained visible. This validates two independent
 publication connections in one consumer snap; no Base broker launch or GDM
-session choice was exercised. The test snap was left installed.
+session choice was exercised. The test snap was left installed. Later, with
+no provider app running, a separate `desktop-session-probe` revision `x2`
+was installed from unversioned scratch files at
+`../desktop-session-probe-v2/` (artifact SHA-256
+`e76d7ffbd6c486fa91c086820a48d6f8981cefd76773d93a222177cb31d0678c`).
+The `linger` app now ends in `exec /usr/bin/sleep 8`; its connection
+persisted. The root-only snapd query returned provider revision `x2`, and
+the GDM snap namespace file matched the new source inode (`1825:8`), not
+the retained x1 source (`1819:8`); miracle-wm's file remained visible.
+This verifies an idle-provider refresh/publication update, not refresh of
+an active login or brokered process.
 
 **Policy-only broker gate (before the second provider test):** the overlay
 was actively refreshed to snapd
@@ -348,10 +358,75 @@ providers remained connected, host GDM stayed active and snap GDM inactive.
 No broker was started, so signal delivery on an actual broker restart was
 **not** verified by this profile inspection.
 
+**Confined client packaging and greeter lifetime:** an active attempt to
+refresh `gnome-desktop-runtime` was denied because the host GDM greeter still
+ran `gnome-desktop-runtime.ubuntu-desktop-session` from revision `x1`.
+Stopping host `gdm.service` alone did **not** terminate that greeter leader:
+its `gnome-session-init-worker` remained under the greeter user's independent
+`user@UID.service/app.slice/snap.gnome-desktop-runtime.ubuntu-desktop-session-<UUID>.scope`.
+Restarting host GDM before the old user scope had drained created additional
+greeter sessions. Old greeter names could disappear from NSS while logind
+still listed their numeric UIDs; `loginctl terminate-user <old UID>` then
+failed to look up that user. Terminating the specific greeter logind sessions
+and waiting for their snap-scoped leaders to exit finally cleared the block.
+No regular graphical user session was stopped, and root SSH remained usable.
+
+The runtime refresh then succeeded to revision `x2` from
+`canonical/gnome-desktop-runtime` branch `bboozzoo/desktop-login-experiment`
+commit `fa92c5d29e003abb98334514848d9cb4fb634917` (artifact SHA-256
+`e9fbc2b7be8483a46cf03e22816947f0258a3e7adaf4f1967017800715bd9714`).
+Host GDM restarted with one greeter session; the confined snap GDM daemon
+remained disabled, and both `desktop-session` connections persisted. The
+packaged executable at
+`/snap/gnome-desktop-runtime/x2/usr/libexec/core-desktop-login-client` was
+visible and executable at `/usr/libexec/core-desktop-login-client` inside a
+`gnome-desktop-runtime.gdm` snap shell running as `login-test` (UID 1000).
+Invoking it with an invalid session ID returned its own validation error.
+This verifies the client layout and executable path, **not** a broker Launch,
+GDM PAM flow or session lifetime. The VM's old boot base still lacks the
+new Base broker; it was not started for this check.
+
+**Hand-staged read-only broker boundary:** on that older boot base, root
+manually staged a Base `session-broker/` binary compiled from
+`canonical/core-base-desktop`, branch `bboozzoo/desktop-login-experiment`,
+commit `1e16b2b3a89a95d61c1124a5c2d617aec1558519`, plus an
+experiment-owned system unit and D-Bus policy under writable `/etc`.
+The unit ran as root with `NoNewPrivileges: 1`, was not enabled at boot and
+exported **Lookup only**; no Launch or GDM service selection was made.
+Five confined GDM snap-shell `Lookup` requests returned `AccessDenied`.
+The broker's open-fd count rose from 7 to 12, with five new
+`anon_inode:[pidfd]` descriptors. It was stopped. After a later manually
+staged binary built from Base commit `bf5884ed32de8b74e7db09068df13573fcd8031b`
+closed D-Bus `ProcessFD` values, five more denied requests left its fd count
+unchanged at 6. This is active VM evidence of the original fd leak and its
+runtime fix, **not** of a successful lookup.
+
+Read-only `org.freedesktop.DBus.GetConnectionCredentials` inspection of a
+live `gdbus monitor` process in the GDM snap app profile showed UID 1000,
+`LinuxSecurityLabel` bytes for
+`snap.gnome-desktop-runtime.gdm (enforce)\0`, and a `ProcessFD`.
+The old broker authentication passed the full string to a resolver expecting
+exactly `snap.<instance>.<app>`; **inference from source:** that enforcement
+suffix explains the rejected valid caller. After a later manually staged
+binary from Base commit `3c07b0e80de4ebe4a4c9f7cb5eca714c9c9f0ec9`
+(artifact SHA-256
+`ea465446bcabd16ae14fe7e2e10a0cbacb86f1b0cd44b5db10f0e97bd8486395`)
+stripped exactly ` (enforce)`, the **Lookup-only** service accepted calls
+from the confined GDM app shell as UID 1000. It returned registered
+`desktop-session-probe`/`linger` at x1, then x2 after the idle refresh,
+and `miracle-wm`/`miracle-wm-session` at x1. The same request from the
+unconfined `login-test` SSH shell returned `AccessDenied`; `Launch` returned
+`UnknownMethod` while the service was manually started without its
+experiment opt-in. The service's post-lookup fds were sockets, not leaked
+pidfds. This validates the connected-app lookup and sender-label boundary
+on that VM, **not** session launch, the live caller's mount namespace or
+logout. `ProcessFD` offers a possible process-identity handle for later
+research; no pidfd-based authorization or namespace check was implemented.
+
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
-independent session launch, miracle-wm compositor, automatic user-unit
-registration/startup, logout, broker process, refresh or stock-`core26` boot
-was tested.
+broker Launch, miracle-wm compositor, automatic user-unit
+registration/startup, logout, refresh during an active login, or stock-`core26`
+boot was tested.
 The model's device-serial request failed for the custom brand; seeding and
 host GDM nevertheless reached active state. A snap-store unknown-interface
 warning was also present; neither warning was investigated as a login
