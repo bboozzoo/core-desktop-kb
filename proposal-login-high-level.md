@@ -351,7 +351,7 @@ On 2026-11-24, **active source work, not a working login**:
 - `canonical/ubuntu-core-desktop-snapd`, branch
   `bboozzoo/desktop-login-experiment`, commits `08648252d1`, `bb6dee1a16`,
   `28b17d2ddf`, `4568856e3b`, `c247320180`, `3f5fbcb1e5` and
-  `d7f98c7dae`, `b64cf8ce67` and `772a3b5158`:
+  `d7f98c7dae`, `b64cf8ce67`, `772a3b5158` and `5050b5129a`:
   `interfaces/builtin/{login_manager,session_manager,desktop_session}.go`,
   `cmd/snap-update-ns/change.go` and `daemon/api_desktop_sessions.go` provide
   app-only role declarations (including rejection of component hooks),
@@ -385,8 +385,14 @@ On 2026-11-24, **active source work, not a working login**:
   detached-scope cleanup limits. The packaged service remains dormant and
   Lookup-only by default. It was hand-staged in the VM because the older
   `core26-desktop` boot base lacks it. A confined GDM app shell reached the
-  read-only Lookup and obtained connected provider revisions; no Launch was
-  exercised. System-D-Bus labels can gate the trusted login app, but do not
+  read-only Lookup and obtained connected provider revisions. A manually
+  opted-in VM trial launched a registered short-lived probe app with its own
+  strict snap label as UID 1000, but its GDM proxy did not receive the broker's
+  `Finished` signal under snapd x5 policy; commit `5050b5129a` narrows the
+  receive rule by method/path/label without requiring the signal's well-known
+  sender name, pending VM retest. No real GDM login or broker
+  lifetime was verified. System-D-Bus labels can gate the trusted login app,
+  but do not
   prove the current holder's PID, mount namespace or lifetime after FD
   transfer. The VM's D-Bus daemon returned a `ProcessFD`; using it for a
   stronger identity check remains a separate unimplemented design option.
@@ -396,5 +402,7 @@ with the modified snapd and provider snaps. It booted and the three new
 connections, root-only query, multiple per-file mounts, an idle provider
 refresh, confined client layout and read-only broker Lookup passed the
 [active VM check](research-session-login.md#separate-2026-11-24-interface-smoke-vm).
-No confined GDM login or brokered launch was verified. Build artifacts,
+One registered probe app was launched independently, but the proxy
+completion channel failed. No confined GDM login, miracle-wm desktop or
+logout was verified. Build artifacts,
 model signing material and VM images remain outside this knowledge base.

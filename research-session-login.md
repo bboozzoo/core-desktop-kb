@@ -423,10 +423,44 @@ on that VM, **not** session launch, the live caller's mount namespace or
 logout. `ProcessFD` offers a possible process-identity handle for later
 research; no pidfd-based authorization or namespace check was implemented.
 
+**Manually opted-in Launch trial, not GDM login:** with snapd revision `x5`,
+GNOME runtime `x2` and probe provider `x2`, root manually started the
+hand-staged Base broker under a separate experiment-only unit with
+`CORE_DESKTOP_SESSION_LAUNCH_EXPERIMENT=1` and `NoNewPrivileges: 1`.
+Requests for an unknown session ID from the confined GDM app shell and a
+request from the unconfined `login-test` SSH shell were denied without a
+provider process. The confined client was then run as `login-test` (UID 1000)
+from inside `gnome-desktop-runtime.gdm` confinement for the registered
+`desktop-session-probe.probe` entry. The Base broker's systemd-run unit had
+`MainPID=51648`, the same PID as the direct `linger` app after it entered
+`snap.desktop-session-probe.linger (enforce)` with `Seccomp: 2` and two
+filters in its separate `user@1000.service` snap scope. The eight-second
+probe exited successfully according to the broker's system-unit journal;
+no probe-labelled process remained. Host GDM stayed active and the confined
+GDM daemon remained disabled.
+
+**Completion failed:** the GDM-side client did not receive `Finished` and
+hit its outer 26-second diagnostic timeout. Kernel audit recorded an
+AppArmor `dbus_signal` receive denial for
+`io.snapcraft.DesktopSessionLookup.Finished` to
+`snap.gnome-desktop-runtime.gdm`: the signal's bus peer name was the broker's
+*unique* name `:1.576`, whereas the snapd x5 policy required its well-known
+`io.snapcraft.DesktopSessionLookup` name. The client's subsequent Stop got
+`stop denied` because the broker had already removed the exited unit's
+handle. The opted-in broker was stopped after confirming no remaining probe
+processes. This proves independent confined process creation for one
+short-lived registered app, **not** a working proxy completion channel,
+logout, miracle-wm compositor or PAM-backed GDM login. A narrower receive rule relying on the client's unique-owner check was
+committed as `canonical/ubuntu-core-desktop-snapd` branch
+`bboozzoo/desktop-login-experiment` commit
+`5050b5129a943b797e64e28ad1f81c6282a490eb`; it had not yet been
+installed or retested in this VM at the time of this observation.
+
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
-broker Launch, miracle-wm compositor, automatic user-unit
-registration/startup, logout, refresh during an active login, or stock-`core26`
-boot was tested.
+miracle-wm compositor, automatic user-unit registration/startup, logout,
+broker completion/lifetime recovery, refresh during an active login, or
+stock-`core26` boot was tested. The only broker Launch was the bounded
+short-lived probe described above.
 The model's device-serial request failed for the custom brand; seeding and
 host GDM nevertheless reached active state. A snap-store unknown-interface
 warning was also present; neither warning was investigated as a login
