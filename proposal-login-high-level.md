@@ -350,7 +350,7 @@ On 2026-11-24, **active source work, not a working login**:
 
 - `canonical/ubuntu-core-desktop-snapd`, branch
   `bboozzoo/desktop-login-experiment`, commits `08648252d1`, `bb6dee1a16`,
-  `28b17d2ddf`, `4568856e3b`, `c247320180`, `3f5fbcb1e5` and
+  `28b17d2ddf`, `4568856e3b`, `c247320180`, `3f5fbcb1e5`,
   `d7f98c7dae`, `b64cf8ce67`, `772a3b5158` and `5050b5129a`:
   `interfaces/builtin/{login_manager,session_manager,desktop_session}.go`,
   `cmd/snap-update-ns/change.go` and `daemon/api_desktop_sessions.go` provide
@@ -361,7 +361,9 @@ On 2026-11-24, **active source work, not a working login**:
   The latter do not authenticate PAM, validate method arguments or make the
   Base launch service available. Focused package tests, mount
   retry regression and vet passed. The full host-Go daemon suite has an
-  unrelated JSON-error-text mismatch; no live namespace update was tested.
+  unrelated JSON-error-text mismatch. Live namespace updates passed for
+  connection, disconnection and an idle provider refresh; active-login
+  refresh was not tested.
 - `miracle-wm-org/miracle-wm`, branch `bboozzoo/desktop-login-experiment`,
   commit `cde1dd30ff`: `snap/snapcraft.yaml`, `session/usr/bin/miracle-wm-snap-session`
   and `session/usr/share/wayland-sessions/miracle-wm-snap.desktop` package a
@@ -387,22 +389,23 @@ On 2026-11-24, **active source work, not a working login**:
   `core26-desktop` boot base lacks it. A confined GDM app shell reached the
   read-only Lookup and obtained connected provider revisions. A manually
   opted-in VM trial launched a registered short-lived probe app with its own
-  strict snap label as UID 1000, but its GDM proxy did not receive the broker's
-  `Finished` signal under snapd x5 policy; commit `5050b5129a` narrows the
-  receive rule by method/path/label without requiring the signal's well-known
-  sender name, pending VM retest. No real GDM login or broker
-  lifetime was verified. System-D-Bus labels can gate the trusted login app,
-  but do not
-  prove the current holder's PID, mount namespace or lifetime after FD
+  strict snap label as UID 1000. Snapd x5 denied the broker's `Finished`
+  signal; after commit `5050b5129a` was installed as x6, completion,
+  client Stop and graceful broker stop passed for that direct app. Killing
+  the broker made the client exit but left the probe alive until its natural
+  exit. No real GDM login or desktop lifetime was verified. System-D-Bus
+  labels can gate the trusted login app, but do not prove the current
+  holder's PID, mount namespace or lifetime after FD
   transfer. The VM's D-Bus daemon returned a `ProcessFD`; using it for a
   stronger identity check remains a separate unimplemented design option.
 
 A separate test image was built from the **older** `core26-desktop` payload,
-with the modified snapd and provider snaps. It booted and the three new
+with the modified snapd and provider snaps. It booted, and the new
 connections, root-only query, multiple per-file mounts, an idle provider
-refresh, confined client layout and read-only broker Lookup passed the
-[active VM check](research-session-login.md#separate-2026-11-24-interface-smoke-vm).
-One registered probe app was launched independently, but the proxy
-completion channel failed. No confined GDM login, miracle-wm desktop or
-logout was verified. Build artifacts,
+refresh, confined client layout and manually opted-in broker probe passed
+the [active VM check](research-session-login.md#separate-2026-11-24-interface-smoke-vm).
+One registered probe app launched and completed independently; its proxy
+Stop also worked, but broker crash did not stop the app immediately. No
+confined GDM login, miracle-wm desktop or graphical logout was verified.
+Build artifacts,
 model signing material and VM images remain outside this knowledge base.

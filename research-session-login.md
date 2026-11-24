@@ -450,17 +450,46 @@ AppArmor `dbus_signal` receive denial for
 handle. The opted-in broker was stopped after confirming no remaining probe
 processes. This proves independent confined process creation for one
 short-lived registered app, **not** a working proxy completion channel,
-logout, miracle-wm compositor or PAM-backed GDM login. A narrower receive rule relying on the client's unique-owner check was
-committed as `canonical/ubuntu-core-desktop-snapd` branch
+logout, miracle-wm compositor or PAM-backed GDM login. A narrower receive
+rule relying on the client's unique-owner check was committed as
+`canonical/ubuntu-core-desktop-snapd` branch
 `bboozzoo/desktop-login-experiment` commit
-`5050b5129a943b797e64e28ad1f81c6282a490eb`; it had not yet been
-installed or retested in this VM at the time of this observation.
+`5050b5129a943b797e64e28ad1f81c6282a490eb`.
+
+**x6 completion and stop checks, active on the same VM:** snapd was refreshed
+to revision `x6` from that commit (artifact SHA-256
+`78c412ca81bc417d2208bd1a2d360da7169f40863146b5ed39db3ff4e71b29d5`).
+The GDM app's generated policy now permits `Finished` from the broker's
+unique bus sender by matching its path/interface/member and unconfined
+label; the greeter has no broker authority. The manually opted-in Base
+service remained separate from host GDM. Running the confined client as
+`login-test` against registered probe provider `x2` again launched a direct
+`linger` app as UID/GID 1000, with enforcing
+`snap.desktop-session-probe.linger`, `Seccomp: 2` and two filters. Its PID
+(53658) matched the broker-owned system unit's `MainPID` despite the snap
+tracking scope under `user@1000.service`. After eight seconds, `Finished`
+reached the client, which exited with status 0. No probe process remained.
+
+In a second run, root sent `SIGTERM` only to the verified confined client
+(PID 53916). Its Stop request ended the direct probe app (PID 53926) within
+two seconds; the client exited with status 0, and no probe process remained.
+Gracefully stopping the broker unit during another run also ended the probe;
+the client observed broker loss and exited with status 1. In a separate
+crash test, root sent `SIGKILL` only to the experiment broker process
+(PID 54400). The client again observed broker loss and exited with status 1,
+but the confined probe (PID 54570) was **still alive one second later**.
+It exited naturally within the next ten seconds; no probe process remained
+and host GDM stayed active. These are bounded trials with a short-lived
+direct app, not proof of immediate broker-crash cleanup or of the
+miracle-wm bootstrap. The crash left the opt-in broker unit failed; it was
+not automatically restarted.
 
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
-miracle-wm compositor, automatic user-unit registration/startup, logout,
-broker completion/lifetime recovery, refresh during an active login, or
-stock-`core26` boot was tested. The only broker Launch was the bounded
-short-lived probe described above.
+miracle-wm compositor, automatic user-unit registration/startup, real
+graphical logout, reliable broker-crash cleanup, refresh during an active
+login, or stock-`core26` boot was tested. The only broker Launch targets
+were the bounded short-lived probe app; completion and proxy Stop were
+observed for that app, not for a forked desktop leader.
 The model's device-serial request failed for the custom brand; seeding and
 host GDM nevertheless reached active state. A snap-store unknown-interface
 warning was also present; neither warning was investigated as a login
