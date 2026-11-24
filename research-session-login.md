@@ -172,18 +172,73 @@ After seeding, the three new connections were made manually:
 `GET /v2/desktop-sessions?id=miracle-wm.miracle-wm-snap&login=gnome-desktop-runtime.gdm`
 returned HTTP 200 with provider `miracle-wm`, app `miracle-wm-session`,
 revision `x1` and its revision-specific source/target paths. The same
-request as `nobody` returned HTTP 403. In a `snap run --shell
-gnome-desktop-runtime.gdm` namespace, the file
+request as `nobody` returned HTTP 403; an unknown session ID and the
+unprivileged greeter app as login selector each returned HTTP 404. In a
+`snap run --shell gnome-desktop-runtime.gdm` namespace, the file
 `/usr/share/wayland-sessions/miracle-wm.miracle-wm-snap.desktop` contained
 the fixed client `Exec=` and matched the provider source file's device/inode
 (`1818:3086`). The host had no such miracle-wm session file. This verifies
 one connected file mount in that snap namespace, not that GDM selected it.
-The snap shell could not read `/proc/self/attr/current`; its label was not
-independently recorded in this check.
+A later active disconnect of only that new `desktop-session` connection
+made the file absent in the GDM snap namespace; reconnect restored the
+connection and the readable file. This did not test a login in progress or
+provider refresh.
+The snap shell could not read `/proc/self/attr/current` directly. A later
+host-side `/proc`/`ps` observation of its `sleep 8` diagnostic child recorded
+`snap.gnome-desktop-runtime.gdm (enforce)`, UID/GID 0, `Seccomp: 2` with two
+filters and `NoNewPrivs: 0`. This is evidence for a **snap-shell diagnostic
+process**, not for a running confined GDM worker or successful login.
 
-**Inspection limits:** no GDM password login, PAM credential transition,
-independent session launch, miracle-wm compositor, user-unit registration,
-logout, broker process, refresh/disconnect or stock-`core26` boot was tested.
+For user-context tests, root used `useradd --extrausers` to create the
+`login-test` account (UID/GID 1000, `sudo` group) in this disposable overlay;
+its password was randomly generated and recorded mode 0600 outside every
+repository, and a disposable public key permits SSH. A key-based SSH login
+as that account succeeded and reported an `unconfined` shell; logind listed
+its user session and user manager. No password value or private key was
+committed. This was **active account provisioning**, not evidence that GDM
+can authenticate or switch to that user.
+
+**Manual experiment setup:** after checking none of the three target names
+existed in host user-unit paths, root created new symlinks in
+`/run/systemd/user/` for `miracle-wm-session.target`,
+`miracle-wm-session-shutdown.target` and `miracle-wm-xdg-autostart.target`.
+Each points to the installed `miracle-wm` revision `x1` under
+`/snap/miracle-wm/x1/usr/lib/systemd/user/`. On a fresh SSH login as
+`login-test`, `systemctl --user show` reported all three `LoadState=loaded`
+with `FragmentPath` under `/run/systemd/user/`. No target was started.
+These temporary, revision-pinned links are **manual VM setup**, not
+snapd-owned registration or a stock-base integration contract; they will
+not survive reboot. No existing host unit was replaced or deleted.
+
+**Confined-bootstrap diagnostic, not a desktop startup:**
+`snap run --shell miracle-wm.miracle-wm-session` timed out before entering
+`snap-confine`
+with the session bus set, both as root and as `login-test`; the
+`miracle-wm.miraclemsg` shell worked. For both users, a bounded
+`busctl --user` call to
+`org.freedesktop.portal.Documents.GetMountPoint` timed out after six
+seconds. In the inspected snapd source (`cmd/snap/cmd_run.go` at
+`28b17d2ddf`), apps declaring the `desktop` plug synchronously activate
+the document portal before snap confinement/tracking. **Inference:** the
+unresponsive portal blocks that pre-launch step; the exact server failure
+was not traced. Unsetting `DBUS_SESSION_BUS_ADDRESS` for one diagnostic
+invocation let the bootstrap snap shell run, but is not a session fix.
+Observed from host `/proc`/`ps` while that shell slept: label
+`snap.miracle-wm.miracle-wm-session (enforce)`, UID/GID 1000, `Seccomp: 2`
+with two filters. A separate `miracle-wm.miraclemsg` snap-shell diagnostic
+under the SSH user had the same enforcing/seccomp boundaries and ran in
+`user@1000.service/app.slice/snap.miracle-wm.miraclemsg-<UUID>.scope`,
+not the SSH login scope. This is snap app tracking for a helper, **not**
+evidence that an independently launched compositor can control the graphical
+logind seat. No compositor binary or graphical session was launched. A
+source timeout fix was committed to the local snapd experiment branch as
+`c247320180`, but was not yet installed or tested in this VM at the time of
+this observation.
+
+**Inspection limits:** no GDM password login or GDM PAM credential transition,
+independent session launch, miracle-wm compositor, automatic user-unit
+registration/startup, logout, broker process, refresh or stock-`core26` boot
+was tested.
 The model's device-serial request failed for the custom brand; seeding and
 host GDM nevertheless reached active state. A snap-store unknown-interface
 warning was also present; neither warning was investigated as a login
