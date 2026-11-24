@@ -301,7 +301,12 @@ still booted from `core26-desktop`; this test does not establish that stock
    `UpdateActivationEnvironment`: these can cause arbitrary user services to
    execute outside the snap sandbox. This is an accepted **experiment-only
    trust concession**, not approved-target-only control; tighten it before
-   claiming a production interface.
+   claiming a production interface. For a separate, bounded broker launch
+   proof, the owner chose `systemd-run --system --collect --pipe` to let PID 1
+   start the registered app as the caller's user while the root broker keeps
+   `NoNewPrivileges=true`. `--pipe` is for standard I/O, not PAM credentials
+   or arbitrary descriptor passing. Revision pinning, logind-seat association
+   and broker-crash recovery remain open; the trial must not imply they work.
 2. In parallel, confine the miracle-wm snap, package GDM as a confined GNOME
    runtime app, and prepare a generic broker/client in the experimental Base.
    Coordinate the entry format and launch protocol before wiring these parts.

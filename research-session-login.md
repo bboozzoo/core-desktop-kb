@@ -258,6 +258,22 @@ runtime policy selection for those installed apps; no deliberately unscoped
 or component-hook snap was installed to test the hardening, and no GDM login
 or compositor was attempted.
 
+**Systemd child-launch diagnostic, active on the same VM:** under root
+`setpriv --no-new-privs`, `systemd-run --system --collect --pipe
+--uid=login-test -p RuntimeMaxSec=20s` started a short-lived `/bin/sh`
+through PID 1. Inside the unit, UID/GID were 1000, supplementary groups
+included `sudo`, `NoNewPrivs: 0`, and the cgroup was the transient system
+service; stdout reached the caller and the unit was collected on exit.
+With an SSH login holding the user manager open and bounded
+`XDG_RUNTIME_DIR`/user-bus values, the same invocation pattern ran
+`/usr/bin/snap run --shell miracle-wm.miraclemsg` as UID 1000 and reached
+its snap shell. This demonstrates that a broker with
+`NoNewPrivileges=true` can *ask PID 1* to start a separate user process that
+then enters normal snap tooling. It was a hand-run control, not a broker
+request, the registered `miracle-wm-session` app, a graphical seat or a
+logout/lifetime test. `--pipe` relayed standard I/O; no PAM or extra file
+descriptors were passed.
+
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
 independent session launch, miracle-wm compositor, automatic user-unit
 registration/startup, logout, broker process, refresh or stock-`core26` boot
