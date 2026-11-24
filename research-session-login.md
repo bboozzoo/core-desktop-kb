@@ -69,10 +69,11 @@ evidence above without a new VM inspection, and added:
   `apparmor.d/groups/kde/{sddm,sddm-greeter,sddm-xsession}`. These are
   third-party policy examples, not policies verified on Ubuntu Core.
 
-No new graphical login, logout, refresh, stock-`core26` image, or
-strict GDM/SDDM snap prototype was run. The installed
-`gnome-desktop-runtime` was inspected on the VM; its separate source
-repository was not inspected.
+In those 2026-11-19/20 inspections, no new graphical login, logout,
+refresh, stock-`core26` image, or strict GDM/SDDM snap prototype was run.
+The installed `gnome-desktop-runtime` was inspected on the VM; its separate
+source repository was not inspected. A separate 2026-11-24 interface-smoke
+VM inspection is recorded below; it was not a graphical login test.
 For the observed boot and confinement path, see
 [research-session-startup.md](research-session-startup.md); for the service graph, see
 [research-session-services-model.md](research-session-services-model.md).
@@ -136,6 +137,58 @@ that UID share it. The journal also records `pam_systemd` failing to set
 ambient capabilities and **ignoring** the error: the graphical session
 nevertheless started. This is evidence for the observed boot, not a trace
 of the entire authentication conversation.
+
+### Separate 2026-11-24 interface-smoke VM
+
+**Active VM preparation and interface connections, read-only inspection after
+connection.** On host `galeon`, a separate persistent QEMU overlay booted a
+fresh GNOME image at `root@127.0.0.1:59487` (vsock CID 59487), hostname
+`localhost`, snapd `2.76.3`, kernel `7.0.0-44-generic`, date 2026-11-24.
+The root SSH shell reported `unconfined`. The boot base was the older
+`core26-desktop` snap `20261108+desktop`, **not stock `core26` or the new
+Base broker package**. Host `gdm.service` remained active; the confined
+runtime snap's `gdm` daemon remained disabled. The image was built using
+`canonical/ubuntu-core-desktop`, branch `bboozzoo/desktop-login-experiment`,
+commit `cc7069d64915dbd0f8d7cb8c97e2ba410745225a` plus an
+uncommitted brand-ID change in its model JSON. The old Base snap's exact
+source revision was not independently established.
+
+Inputs included `canonical/ubuntu-core-desktop-snapd` at local branch
+`bboozzoo/desktop-login-experiment` commit `28b17d2ddf` (files
+`interfaces/builtin/{desktop_session,login_manager,session_manager}.go`,
+`cmd/snap-update-ns/change.go`, `daemon/api_desktop_sessions.go`),
+`canonical/gnome-desktop-runtime` at `e6b4bec08cf1` (`snap/snapcraft.yaml`),
+and `miracle-wm-org/miracle-wm` at `cde1dd30ff86` (`snap/snapcraft.yaml`,
+`session/usr/share/wayland-sessions/miracle-wm-snap.desktop`). The snapd
+artifact predates the subsequent `4568856e3b` change granting extra
+session-manager user-systemd methods; do not infer those methods were tested
+here. The artifact reports plain version `2.76.3`, not its git revision.
+
+After seeding, the three new connections were made manually:
+`gnome-desktop-runtime:login-manager` to `:login-manager`,
+`miracle-wm:session-manager` to `:session-manager`, and
+`gnome-desktop-runtime:desktop-session` to
+`miracle-wm:desktop-session`. The root-only snapd
+`GET /v2/desktop-sessions?id=miracle-wm.miracle-wm-snap&login=gnome-desktop-runtime.gdm`
+returned HTTP 200 with provider `miracle-wm`, app `miracle-wm-session`,
+revision `x1` and its revision-specific source/target paths. The same
+request as `nobody` returned HTTP 403. In a `snap run --shell
+gnome-desktop-runtime.gdm` namespace, the file
+`/usr/share/wayland-sessions/miracle-wm.miracle-wm-snap.desktop` contained
+the fixed client `Exec=` and matched the provider source file's device/inode
+(`1818:3086`). The host had no such miracle-wm session file. This verifies
+one connected file mount in that snap namespace, not that GDM selected it.
+The snap shell could not read `/proc/self/attr/current`; its label was not
+independently recorded in this check.
+
+**Inspection limits:** no GDM password login, PAM credential transition,
+independent session launch, miracle-wm compositor, user-unit registration,
+logout, broker process, refresh/disconnect or stock-`core26` boot was tested.
+The model's device-serial request failed for the custom brand; seeding and
+host GDM nevertheless reached active state. A snap-store unknown-interface
+warning was also present; neither warning was investigated as a login
+failure. The earlier VM's 2026-11-19/20 process observations above belong to
+a different boot and must not be attributed to this experiment.
 
 ### Credential transition and confinement
 

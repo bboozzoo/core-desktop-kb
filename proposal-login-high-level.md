@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-**Under discussion, not selected or implemented.** Overview from 2026-11-24
+**Production model under discussion, not selected or implemented end-to-end.** Overview from 2026-11-24
 of the brokered alternative in
 [proposal-login-manager.md](proposal-login-manager.md#model-b-broker-launched-leader-in-its-own-snap).
 The earlier [leader-inside-login-manager model](proposal-login-manager.md#model-a-leader-inside-login-manager-confinement)
@@ -18,9 +18,16 @@ The greeter, initial setup and non-GNOME desktops need their own validation.
 Supporting source revisions and inspection limits are in the
 [login-manager evidence](proposal-login-manager.md#status-and-evidence).
 The existing PAM and leader/monitor behavior is recorded in
-[login research](research-session-login.md); the proposed broker has not been
-implemented or tested. The 2026-11-24 SSH attempt did not authenticate, so
-there is no fresh VM verification behind these diagrams.
+[login research](research-session-login.md); the proposed launch and lifetime
+broker has not been implemented or tested end-to-end. An earlier 2026-11-24 SSH attempt did not authenticate.
+A later, read-only SSH baseline on 2026-11-24 reached
+`ubuntu@vsock%59467` on `ubuntu-Standard-PC-Q35-ICH9-2009`, with snapd
+`2.76.3+g78dca3a.78dca3a`: the SSH shell was `unconfined`, the host
+`gdm.service` was active and launched `/snap/gnome-desktop-runtime` content,
+and no experimental broker, interface or login was verified. The later
+[interface-smoke VM](research-session-login.md#separate-2026-11-24-interface-smoke-vm)
+checked a different image; neither inspection verifies the proposed login
+flow. The diagrams remain proposals, not observations of those VMs.
 
 ## Connections and roles
 
@@ -269,3 +276,81 @@ open. Acceptance checks belong to
 [login-manager validation](proposal-login-manager.md#validation-before-claiming-support),
 including generated policy for every bootstrap/monitor app, fresh and reused
 user managers, refresh, disconnect and recovery.
+
+## Experiment plan (2026-11-24)
+
+**Active experiment, not a selection of this production design.** Use the
+`bboozzoo/desktop-login-experiment` branches of the local snapd, Base, GNOME
+runtime, miracle-wm, GNOME session and image repositories. The initial VM is
+still booted from `core26-desktop`; this test does not establish that stock
+`core26` can supply the needed generic integration.
+
+1. Define and test the provisional interface contracts in the snapd fork:
+   restricted `login-manager` and `session-manager` system slots, plus
+   `desktop-session` provider registration and per-file publication. Reject
+   arbitrary provider commands, path traversal and conflicting registrations.
+   For this experiment the broker should query snapd to identify the provider
+   app/revision owning a published session file and verify its live connection;
+   file existence or a provider-supplied `Exec=` is not authorization by itself.
+   The provisional prototype uses a provider file at
+   `usr/share/wayland-sessions/<session>.desktop`, strictly validates its
+   contents, and permits only a fixed Base-owned launch client and a
+   snapd-derived session ID. This is a test choice, not a selected API.
+   For the miracle-wm trial, the explicitly connected `session-manager` app
+   may call `StartTransientUnit`, `SetEnvironment`, `UnsetEnvironment` and
+   `UpdateActivationEnvironment`: these can cause arbitrary user services to
+   execute outside the snap sandbox. This is an accepted **experiment-only
+   trust concession**, not approved-target-only control; tighten it before
+   claiming a production interface.
+2. In parallel, confine the miracle-wm snap, package GDM as a confined GNOME
+   runtime app, and prepare a generic broker/client in the experimental Base.
+   Coordinate the entry format and launch protocol before wiring these parts.
+3. Connect the provider and login snaps, build them with the updated snapd,
+   then stage in a disposable VM. Preserve SSH recovery; do not treat a
+   successful install or visible session entry as a successful login.
+4. Check authentication failures and success, session selection, real snap
+   labels and credentials, logind/seat identity, bootstrap startup and user
+   units, logout/stop, broker/proxy failure and reconnect. Record untested
+   refresh, removal and stock-base paths explicitly.
+
+A broker that runs arbitrary provider `Exec=` text or leaves the desktop
+running after its login proxy disappears fails this experiment's trust and
+lifetime gates. The current VM launcher uses QEMU `-snapshot`. The owner approved creating
+an independent, non-destructive persistent overlay/VM for a boot-base
+replacement; the existing VM and disks should remain unchanged.
+
+### Source progress and limits
+
+On 2026-11-24, **active source work, not a working login**:
+
+- `canonical/ubuntu-core-desktop-snapd`, branch
+  `bboozzoo/desktop-login-experiment`, commits `08648252d1`, `bb6dee1a16`,
+  `28b17d2ddf`, `4568856e3b`: `interfaces/builtin/{login_manager,session_manager,desktop_session}.go`,
+  `cmd/snap-update-ns/change.go` and `daemon/api_desktop_sessions.go` provide
+  role declarations, validated per-file mount intent and a root-only,
+  point-in-time connected-app/revision query. Focused package tests, mount
+  retry regression and vet passed. The full host-Go daemon suite has an
+  unrelated JSON-error-text mismatch; no live namespace update was tested.
+- `miracle-wm-org/miracle-wm`, branch `bboozzoo/desktop-login-experiment`,
+  commit `cde1dd30ff`: `snap/snapcraft.yaml`, `session/usr/bin/miracle-wm-snap-session`
+  and `session/usr/share/wayland-sessions/miracle-wm-snap.desktop` package a
+  strict provider and confined bootstrap; the amd64 snap built. Its user units
+  are **not yet registered** with the independent host user manager.
+- `canonical/gnome-desktop-runtime`, same branch, commit `e6b4bec08c`:
+  `snap/snapcraft.yaml` stages GDM PAM files and a **disabled** confined
+  daemon with app-scoped login/session plugs. The amd64 snap built; its PAM,
+  credentials, seat/greeter and service handover have not been tested.
+- `canonical/core-base-desktop`, same branch, commits `8a4058c855` and
+  `6b1ea15042`: `session-broker/` contains tested read-only snapd lookup and
+  namespace-file verification code, **not** a launcher or lifetime broker.
+  The desktop variant packages a dormant read-only D-Bus service; it was not
+  the boot base of the VM check. System-D-Bus connection labels can gate a
+  trusted login app's lookup, but do not prove the current holder's PID,
+  mount namespace or session lifetime after descriptor transfer.
+
+A separate test image was built from the **older** `core26-desktop` payload,
+with the modified snapd and provider snaps. It booted and the three new
+connections, root-only query and per-file mount passed the
+[active VM check](research-session-login.md#separate-2026-11-24-interface-smoke-vm).
+No confined GDM login or brokered launch was verified. Build artifacts,
+model signing material and VM images remain outside this knowledge base.
