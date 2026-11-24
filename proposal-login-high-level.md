@@ -349,18 +349,30 @@ replacement; the existing VM and disks should remain unchanged.
 On 2026-11-24, **active source work, not a working login**:
 
 - `canonical/ubuntu-core-desktop-snapd`, branch
-  `bboozzoo/desktop-login-experiment`, commits `08648252d1`, `bb6dee1a16`,
-  `28b17d2ddf`, `4568856e3b`, `c247320180`, `3f5fbcb1e5`,
-  `d7f98c7dae`, `b64cf8ce67`, `772a3b5158` and `5050b5129a`:
+  `bboozzoo/desktop-login-experiment`, rebased onto current `upstream/master`
+  `4ceeceeb88e2e0153a234c5205d0d7c378bdc11d`, has 11 experiment commits
+  plus the post-rebase compatibility follow-up `f05a8baffd` above master:
+  `9f25f38c45`, `ae81ca5945`, `a405bcfa88`, `f1341fb14b`, `7df00f8d24`,
+  `eb2592d82a`, `9aabf80c12`, `02cf9f70c0`, `d03531a36e`, `54178260f7`,
+  `f32d8493b9` and `f05a8baffd`. The pre-rebase tip is
+  preserved at `bboozzoo/desktop-login-experiment-pre-master-20261124`:
   `interfaces/builtin/{login_manager,session_manager,desktop_session}.go`,
   `cmd/snap-update-ns/change.go` and `daemon/api_desktop_sessions.go` provide
   app-only role declarations (including rejection of component hooks),
   validated per-file mount intent and a root-only, point-in-time
   connected-app/revision query and narrowly scoped broker D-Bus calls and
-  broker-loss receive rules.
-  The latter do not authenticate PAM, validate method arguments or make the
-  Base launch service available. Focused package tests, mount
-  retry regression and vet passed. The full host-Go daemon suite has an
+  broker-loss receive rules. The latest source adds GDM-app-scoped
+  password/greeter PAM, credential-transition and logind policy, plus
+  GNOME Shell sends matched by strict-GDM receive rules. These source rules
+  do not prove a successful PAM login, validate method arguments or make the
+  Base launch service available. Rebase exposed upstream API differences;
+  focused daemon, builtin, policy and seccomp tests plus vet pass. A fresh
+  amd64 snapd 2.78 artifact from `f05a8baffd` is at
+  `/home/maciek/work/canonical/core-desktop/build-artifacts/2026-11-24/snapd-core26-gdm-rebuild-20261124-6xUxH4nB/output2/snapd-core26-gdm-amd64.snap`
+  (SHA-256 `14b3e6888a8e76d1849520d0d606d642294072b275ca92fab9cda4a4d25634b9`)
+  and was used in the latest image build. The pre-rebase snapd artifact from
+  `6a89c17878` is stale and was not installed.
+  The full host-Go daemon suite has an
   unrelated JSON-error-text mismatch. Live namespace updates passed for
   connection, disconnection and an idle provider refresh; active-login
   refresh was not tested.
@@ -376,22 +388,34 @@ On 2026-11-24, **active source work, not a working login**:
   graphical seat before changing Mir's plugin path or broadly extending
   policy; separately resolve the observed base-library read denials before
   claiming a working session.
-- `canonical/gnome-desktop-runtime`, same branch, commits `e6b4bec08c` and
-  `fa92c5d29e`: `snap/snapcraft.yaml` stages GDM PAM files, a **disabled**
-  confined daemon with app-scoped login/session plugs, and the confined
-  client in `login-client/`. Its amd64 snap built; the
+- `canonical/gnome-desktop-runtime`, same branch, commits `e6b4bec08c`,
+  `fa92c5d29e`, `c04c78ab66` and `c4d3baa`: `snap/snapcraft.yaml` stages
+  GDM PAM files, narrow keyring/worker layouts, `/usr/share/gdm/gdm.schemas`,
+  a **disabled** confined daemon with app-scoped login/session plugs and a
+  GDM-owned system D-Bus slot; the confined client is in `login-client/`.
+  The replacement amd64 snap has SHA-256
+  `b3584f24314e08df5ad647c7f2b683105e3767186baa2b064d7a96ba9400b62d` and
+  was seeded in the latest unbooted image. The earlier `c04c78ab66` snap
+  (SHA-256 `d32f5fc7c44e53dbeaec490e8f23898f612b108d89f8641a2ae366c74a6dada5`)
+  lacks the schema layout. The earlier snap's
   [VM check](research-session-login.md#separate-2026-11-24-interface-smoke-vm)
-  verified the client's layout/executable path in the GDM app namespace.
+  verified only the client's layout/executable path in the GDM app namespace.
   PAM, credentials, seat and safe host-to-snap GDM handover remain untested.
   Host GDM stop alone did not drain its independent greeter user scopes,
   so a future refresh must account for those live snap processes.
-- `canonical/core-base-desktop`, same branch, commits `8a4058c855`,
-  `6b1ea15042`, `254c23d9dc`, `abab524ecf`, `1e16b2b3a8`, `bf5884ed32`
-  and `3c07b0e80d`: `session-broker/` contains tested snapd lookup,
-  recheck and namespace-file verification, plus a **manually opted-in,
-  disposable-VM-only** `systemd-run` Launch/Stop prototype with known
-  detached-scope cleanup limits. The packaged service remains dormant and
-  Lookup-only by default. It was hand-staged in the VM because the older
+- `canonical/core-base-desktop`, same branch, rebased onto
+  `canonical/core-base` `upstream/main` `b580313afeb0`, builds a local
+  customized Base **named `core26`**. The project keeps the upstream core26
+  tree plus the small broker, dormant unit and system-bus policy; it is not
+  the unmodified Store Base. The new amd64 snap from commit `4f08620` has
+  SHA-256 `aea8c2aa130c734b4a5530c47303c1a275379a9372e0040e763c01eb0576f733`.
+  `session-broker/` contains tested lookup/recheck and a manually opted-in,
+  disposable-VM-only Launch/Stop prototype with known detached-scope limits.
+  The broker stays dormant and Lookup-only by default. The older `core26-desktop`
+  build remains only as historical evidence; it is not the selected new Base.
+  The VM trial hand-staged a broker from the
+  pre-rebase tip `3c07b0e80d`, retained on
+  `bboozzoo/desktop-login-experiment-desktop26-backup`, because the older
   `core26-desktop` boot base lacks it. A confined GDM app shell reached the
   read-only Lookup and obtained connected provider revisions. A manually
   opted-in VM trial launched a registered short-lived probe app with its own
@@ -404,6 +428,19 @@ On 2026-11-24, **active source work, not a working login**:
   holder's PID, mount namespace or lifetime after FD
   transfer. The VM's D-Bus daemon returned a `ProcessFD`; using it for a
   stronger identity check remains a separate unimplemented design option.
+- `canonical/ubuntu-core-desktop`, same branch, commits `75c3b41542`,
+  `94fbf7b`, `afcd5c4` and `d010d19`: the guarded build mode now accepts the
+  owner's signed model assertion and builds with the local Base named
+  `core26`. The signed assertion path was
+  `ubuntu-core-desktop/ubuntu-core-desktop-26-amd64-dangerous.model`
+  (SHA-256 `3494ead2b38debb282dc60f849f79581a31eda47e26ae631ee0dfcf0707d254c`);
+  it names no `core26-desktop`. The rebuilt image is at
+  `/home/maciek/work/canonical/core-desktop/build-artifacts/2026-11-24/core26-broker-image-signed-model-YY6C2G67/source/build-core26-broker-image-20261124/pc.img`
+  (SHA-256 `78522d2048536e484ce4d38acdc28f44163a2afad473db26116216a797afffbe`).
+  The seed manifest lists `core26` and not `core26-desktop`. The owner asked
+  to omit `accountsservice` and `provd`, whose old snaps require the retired
+  base name. The image has not been booted; root, PAM, GDM, seat and session
+  lifetime remain unverified.
 
 A separate test image was built from the **older** `core26-desktop` payload,
 with the modified snapd and provider snaps. It booted, and the new
@@ -413,13 +450,15 @@ the [active VM check](research-session-login.md#separate-2026-11-24-interface-sm
 One registered probe app launched and completed independently; its proxy
 Stop also worked, but broker crash did not stop the app immediately. No
 confined GDM login, miracle-wm desktop or graphical logout was verified.
-Build artifacts,
-model signing material and VM images remain outside this knowledge base.
-For the next owner-rebuildable test image, pin the Base, snapd, runtime,
-provider and gadget snap artifacts by SHA-256, use a fresh build directory
-with the owner-selected disposable root password supplied at build time,
-and document the signing-key/account assertion and optional snaps without
-committing any credentials. The current Base has a read-only root shadow,
-so changing that password in the running VM failed; owner-selected test
-users were instead added to extrausers after boot. This preparation is not
-a confined GDM login result.
+Build artifacts, signed model assertion and VM images remain outside this
+knowledge base. The custom Base, rebased snapd, GDM runtime, gadget and
+optional snaps are pinned by SHA-256 in the external mode-0600 build
+manifests. The built image uses the owner-selected disposable root password
+`root`; that password has not been tested by booting this new image. The
+owner selected **manual strict-GDM startup in a new disposable VM**, with
+the daemon disabled at boot. Provision `login-test` and `ubuntu` in
+extrausers after boot before attempting login. GNOME Shell keeps the existing
+method-scoped GDM AppArmor rules; no standard name-wide D-Bus plug was added.
+This remains an experiment, not a production service-selection, account or
+session-lifetime contract. The older VM and its read-only Base shadow were
+not changed, and this new image has not yet been booted.

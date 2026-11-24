@@ -399,6 +399,16 @@ This verifies the client layout and executable path, **not** a broker Launch,
 GDM PAM flow or session lifetime. The VM's old boot base still lacks the
 new Base broker; it was not started for this check.
 
+**Source provenance after the 2026-11-24 rebase (read-only Git inspection):**
+the Base commits cited in the following VM trials come from the pre-rebase
+experiment based on `desktop/26`. They remain reachable from
+`bboozzoo/desktop-login-experiment-desktop26-backup` at `3c07b0e80d`.
+The current experiment branch instead starts at `canonical/core-base`
+`upstream/main` commit `b580313afeb0` and ends at `ff0d0f0` (broker code
+through `7ff73d0`, then the build helper); none of the old `desktop/26`
+commits are in its ancestry. The clean broker-only Base was not built or
+booted for these trials.
+
 **Hand-staged read-only broker boundary:** on that older boot base, root
 manually staged a Base `session-broker/` binary compiled from
 `canonical/core-base-desktop`, branch `bboozzoo/desktop-login-experiment`,
@@ -548,6 +558,104 @@ warning was also present; neither warning was investigated as a login
 failure. The earlier VM's 2026-11-19/20 process observations above belong to
 a different boot and must not be attributed to this experiment.
 
+### Clean upstream-based Base build, 2026-11-24 (host, not VM)
+
+**Active host build:** on the Arch build host, Snapcraft 9.2.1 with LXD
+built `canonical/core-base-desktop`, branch
+`bboozzoo/desktop-login-experiment`, committed source
+`7ff73d0ae0ed7c9b31a1ca38fd1770cfdb62779a`, directly based on
+`canonical/core-base` `upstream/main`
+`b580313afeb0ec449192937b16a234acf663813c`. The fresh source archive
+is retained at
+`/home/maciek/work/canonical/core-desktop/build-artifacts/2026-11-24/desktop-base-check.IqQDZdQq/output2/source.tar`
+(SHA-256 `38794c427f8294da004fcdcbaa7ba6afbec3602d781aec05b99e3441527507e0`),
+with tool/input hashes in `output2/provenance.txt`. The resulting
+`output2/core26-desktop_20261124+desktop_amd64.snap` is 66,383,872 bytes,
+SHA-256 `2d148c5bb2db28570dd235f996bcc9662cb259b0ec0d59ee08e3d04f40bcc4ed`.
+The broker-only hook test passed during the build. The reproducible build
+helper was committed **after** this artifact as `ff0d0f07d6ae70107947e210dc1742f3e3d0fc5a`;
+this artifact's archived input is still `7ff73d0`.
+
+**Historical `core26-desktop` image trial, 2026-11-24:** the earlier image
+used a custom Base named `core26-desktop`, SHA-256
+`d1b651c656b44d41117b53819c07aa4be785c07f2de526a0931e4313e741f6e0`.
+Its workspace is now under
+`/home/maciek/work/canonical/core-desktop/build-artifacts/2026-11-24/desktop-login-clean-image-20261124-437fdASg/`;
+the old `$HOME` path remains a compatibility symlink because a QEMU process
+was still using that pathname when the workspace was moved. A separate
+writable overlay and varstore remain there. Root SSH on port 59497 worked,
+snapd seeding completed, and GDM was disabled/inactive; host `gdm.service`
+did not exist. This image was a debug trial, not the requested custom
+`core26` image, and its GDM process failed to read `gdm.schemas` as noted below.
+The older persistent VM and overlay were not touched.
+
+**Current custom `core26` Base build:** `core-base-desktop` branch
+`bboozzoo/desktop-login-experiment`, commit `4f08620656c42cc02cd9fdf05f4b9ba8e09d04c6`,
+now builds a broker-enabled Base snap **named `core26`** (a local custom
+build, not the Store Base). Artifact:
+`/home/maciek/work/canonical/core-desktop/build-artifacts/2026-11-24/core26-broker-rebuild-20261124-Rm3xujPa/output-parent/output/core26_20261124+desktop_amd64.snap`,
+SHA-256 `aea8c2aa130c734b4a5530c47303c1a275379a9372e0040e763c01eb0576f733`.
+It contains the dormant broker binary, unit and bus policy, but no host GDM
+or desktop PAM files.
+
+**Current signed-model image build, 2026-11-24:** image source
+`canonical/ubuntu-core-desktop` commit `d010d19944130c31cb6050cd1ea80e5b62aea1cd`
+used the user-signed model assertion
+`/home/maciek/work/canonical/core-desktop/ubuntu-core-desktop/ubuntu-core-desktop-26-amd64-dangerous.model`
+(SHA-256 `3494ead2b38debb282dc60f849f79581a31eda47e26ae631ee0dfcf0707d254c`),
+whose base is `core26` and whose snap list omits `core26-desktop`. The build
+completed with `core26` x1, snapd 2.78, GDM runtime and miracle-wm; the user
+requested skipping `accountsservice` and `provd`, both of whose old snaps
+require `core26-desktop`. Image:
+`/home/maciek/work/canonical/core-desktop/build-artifacts/2026-11-24/core26-broker-image-signed-model-YY6C2G67/source/build-core26-broker-image-20261124/pc.img`,
+SHA-256 `78522d2048536e484ce4d38acdc28f44163a2afad473db26116216a797afffbe`.
+The seed manifest lists `core26 x1` and no `core26-desktop`, `accountsservice`
+or `provd`. The mode-0600 build log and provenance manifests remain outside
+Git. **This image has not been booted.** Root password `root`, two test-user
+provisioning, PAM, GDM startup, graphical seat and broker lifetime are not
+verified. The earlier trial VM still runs the old `core26-desktop` image.
+
+### Confined GDM runtime build, 2026-11-24 (host, not VM)
+
+The initial amd64 build from runtime commit `c04c78ab66` is retained under
+`build-artifacts/2026-11-24/gnome-desktop-runtime-c04c78a-CDjKk0xT/`
+(SHA-256 `d32f5fc7c44e53dbeaec490e8f23898f612b108d89f8641a2ae366c74a6dada5`);
+it lacked the GDM schemas layout. After the user's journal report, runtime
+commit `c4d3baaf7dca4089ab1fcf390e5e7a94e9edb1fd` added a per-file
+`/usr/share/gdm/gdm.schemas` mapping and built a replacement snap at
+`build-artifacts/2026-11-24/gnome-runtime-gdm-schemas-20261124-FfpI8utU/output/gnome-desktop-runtime_0.1_amd64.snap`
+(SHA-256 `b3584f24314e08df5ad647c7f2b683105e3767186baa2b064d7a96ba9400b62d`).
+Packed manifest inspection confirmed the mapping source exists and GDM stays
+disabled. The new snap was included in the later image build, not installed
+into the older active trial VM; no GDM restart after this fix has been tested.
+
+`gdm-system-bus` is a system D-Bus **slot** scoped to the disabled `gdm` app.
+The runtime does not declare a `gdm-system-bus` plug. GNOME Shell has the
+app-scoped `gdm-session-control` plug and `desktop` rules that permit the
+specific GDM methods needed for session registration, greeter setup and
+reauthentication/screen locking. The standard D-Bus slot publishes the
+service name; there is no `system:dbus` slot to connect to. Adding a regular
+`dbus` plug would grant name-level AppArmor access rather than these
+method-scoped permissions, so is not currently selected.
+
+### Snapd rebase/build, 2026-11-24 (host, not VM)
+
+`canonical/ubuntu-core-desktop-snapd`
+`bboozzoo/desktop-login-experiment` is based on `upstream/master`
+`4ceeceeb88e2e0153a234c5205d0d7c378bdc11d`; 11 experiment commits were
+transplanted without replaying `desktop/26` history. One follow-up commit
+`f05a8baffd18d4992e7a372bee5db282898db5fb` adapted the connected-session API
+to current `naming.InstanceName` types and current test credential helpers.
+The pre-rebase tip remains at
+`bboozzoo/desktop-login-experiment-pre-master-20261124`
+(`6a89c17878`). `go test ./daemon ./interfaces/builtin ./interfaces/policy
+./interfaces/seccomp` and `go vet ./daemon ./interfaces/builtin` pass. A new
+amd64 snapd 2.78 built from `f05a8baffd` is at
+`build-artifacts/2026-11-24/snapd-core26-gdm-rebuild-20261124-6xUxH4nB/output2/snapd-core26-gdm-amd64.snap`
+(SHA-256 `14b3e6888a8e76d1849520d0d606d642294072b275ca92fab9cda4a4d25634b9`).
+The older x6 and `6a89c17878` artifacts are retained but stale. The new
+snapd was used for the signed-model image build below; no boot has tested it.
+
 ### Credential transition and confinement
 
 **Source-derived, not syscall-traced:** in GDM 50.0's ordinary Linux path,
@@ -561,6 +669,17 @@ its child runs as the target user. Source:
 [`daemon/gdm-session-worker.c`](https://github.com/GNOME/gdm/blob/7aa5c1a3d73b51b9ccf89c51d33bfa53cc57d52e/daemon/gdm-session-worker.c),
 particularly `_lookup_passwd_info()`, `_change_user()`, and the session
 open/start paths (lines 1474–1706, 1985–2055 and 2237–2267).
+
+**User-provided VM log, 2026-11-24 13:53:** snap GDM exited before settings
+initialization with `Unable to read schemas file: Failed to open file
+“/usr/share/gdm/gdm.schemas”: No such file or directory`. The packed runtime
+snap contains `$SNAP/usr/share/gdm/gdm.schemas`, but its GDM app has no
+layout mapping for the absolute host path `/usr/share/gdm/gdm.schemas`.
+**Inference, strongly supported by source/layout comparison:** this missing
+per-file layout explains the namespace-local lookup failure; no layout fix
+or retry has yet been tested. The separate session snap's
+`/usr/share/gdm/greeter` layout is for GNOME Shell and does not populate the
+GDM app's namespace.
 
 **PAM success is not itself the Unix-user transition.** PAM performs
 module-specific authentication, account, credential and session work;
@@ -758,7 +877,19 @@ confined SDDM login path.
 
 These are source findings from the 2026-11-20 strict-login-manager review,
 using the Snapd revision and files cited in the evidence section above.
-They are not the permissions of an implemented `login-manager` interface.
+They are the **pre-experiment baseline**, not the permissions of the later
+`login-manager` implementation. Read-only inspection of
+`canonical/ubuntu-core-desktop-snapd`, branch
+`bboozzoo/desktop-login-experiment`, commit
+`6a89c1787820c551f4b4f2b30a67da1fa1c8f197`, finds an app-scoped
+GDM password/greeter prototype with `setuid`, `setgid`, `setgroups`, PAM
+module and logind socket grants and matched strict-GDM/GNOME Shell bus
+rules. `canonical/gnome-desktop-runtime`, same branch, commit
+`c04c78ab667f8c7344ea1b9d5fd217a18e8a8b00`, stages the PAM module
+and helper layouts and declares a standard GDM system-bus slot. Focused
+source tests and manifest expansion passed; no new snap was installed or
+live PAM/seat/bus exchange verified by this inspection. The clean Base
+still lacks a `gdm` greeter account and its state.
 
 ### Accounts and credential policy
 
@@ -796,8 +927,9 @@ it receives them unchanged. Neither this hard-coded selection nor the broad
 
 ## Filesystem and packaging limits
 
-The current base supplies GDM PAM policies, its host service and profile,
-the `gnome-session` wrapper and user-unit drop-ins. The image model names
+The **older VM boot Base** supplies GDM PAM policies, its host service and
+profile, the `gnome-session` wrapper and user-unit drop-ins; the new
+upstream-based broker-only Base lacks those files. The image model names
 `core26-desktop`. KDE's image integration copies display-manager PAM files
 into root and factory `/etc/pam.d` (`ubuntu-core-desktop:build.sh:319-357`);
 this is image-time integration, not runtime-snap registration. These ownership
@@ -808,8 +940,9 @@ bind-file at `/etc/foo.conf` is tested (`snap/validate.go:1072-1128`,
 `interfaces/mount/spec_test.go:166-185`). A snap layout affects that snap's
 namespace, not the host user manager. This is source support for a mechanism,
 not a tested GDM PAM layout. The inspected stock `core26` lacks
-`pam_gnome_keyring.so`; module availability remains separate from policy-file
-visibility.
+`pam_gnome_keyring.so`; the GNOME runtime experiment now stages and maps its
+own module, but successful module loading, ABI compatibility and credentials
+are not established by that source change.
 
 ## Related proposals
 
