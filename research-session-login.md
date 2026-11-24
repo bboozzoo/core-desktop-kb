@@ -285,8 +285,27 @@ check. Root sent `SIGTERM` to that experiment-owned PID and confirmed it
 exited; host GDM stayed active. These are active VM observations on snapd
 revision `x3`, not proof about a graphical login or real compositor.
 `--pipe` relayed standard I/O but did **not** make stopping the launching
-unit terminate the independently tracked snap process. This test provides
-no cleanup link from that `StopUnit` to the snap leader/scope.
+unit terminate the independently tracked *shell child*. This test provides
+no cleanup link from that `StopUnit` to such descendants.
+
+**Control with a direct snap app, same VM:** a disposable, strictly confined
+`core26` test snap `core-desktop-lifetime-probe` (revision `x1`, SHA-256
+`fd5daeb7d62c5fc0ccc3bbe23aeefb83bf0b33a9dda07d7d57263bfa1448ec3b`)
+was built from unversioned scratch files outside Git at
+`../desktop-lifetime-probe/{meta/snap.yaml,bin/linger}` and installed only
+in the overlay. Its `linger` script ends in `exec /usr/bin/sleep 20`;
+there is no source branch/commit for this disposable fixture. With the same root
+`setpriv --no-new-privs systemd-run --system --collect --pipe
+--uid=login-test` launch, the confined `sleep` (PID 29809) was *also* the
+system unit's `MainPID` despite running in a snap scope under
+`user@1000.service`. Stopping that unit terminated the confined PID. A
+separate `--wait --pipe` invocation with `RuntimeMaxSec=3s` reported
+`Finished with result: timeout` and killed its direct app after about three
+seconds; no probe-labelled process remained. Thus stop/cap behavior differed
+between the diagnostic shell-child case and a direct exec-style app. Neither
+case exercised the registered miracle-wm bootstrap, GDM's PAM login or
+broker-crash recovery. The disposable test snap and build files were left
+in place; no user artifacts were removed.
 
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
 independent session launch, miracle-wm compositor, automatic user-unit

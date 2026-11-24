@@ -322,12 +322,15 @@ A broker that runs arbitrary provider `Exec=` text or leaves the desktop
 running after its login proxy disappears fails this experiment's trust and
 lifetime gates. In the 2026-11-24
 [VM stop check](research-session-login.md#separate-2026-11-24-interface-smoke-vm),
-`systemd-run --collect --pipe` launched a confined snap shell, but stopping
-the launching *system* unit left the snap process alive in its own user
-tracking scope. Do not treat `StopUnit` of that unit as the proxy-to-leader
-lifetime link. Before GDM activation, a bounded broker proof needs a handle
-to the actual snap leader or its owned scope and a verified stop path on
-proxy loss; broker crash recovery remains a separate unverified gate.
+`systemd-run --collect --pipe` launched a confined `snap run --shell`
+child that **survived** stopping its launching system unit. A separate direct
+exec-style strict snap app became the system unit's `MainPID` despite moving
+to snap tracking scope; `StopUnit` and `RuntimeMaxSec` did terminate that
+process. For the proposed proxy-to-leader lifetime link, `StopUnit` is
+therefore conditional on proving the *actual* confined leader remains that
+unit's `MainPID`. Before GDM activation, verify this for the registered
+bootstrap, stop on proxy loss and completion on leader exit; broker crash
+recovery and revision changes remain separate unverified gates.
 The current VM launcher uses QEMU `-snapshot`. The owner approved creating
 an independent, non-destructive persistent overlay/VM for a boot-base
 replacement; the existing VM and disks should remain unchanged.
