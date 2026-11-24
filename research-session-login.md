@@ -503,9 +503,24 @@ under `/snap/core26/750/usr/lib/x86_64-linux-gnu/`. Mir server-platform
 modules were present in the miracle-wm snap. The unit exited status 1
 (after about seven seconds); the client returned 1 through its completion
 path. No miracle-wm process remained, host GDM stayed active and the opt-in
-broker was stopped. **Inference, not established cause:** the missing
-logind seat and denied base-library reads are both possible contributors;
-no plugin-load trace or successful graphics setup was captured.
+broker was stopped.
+
+**Read-only journal/profile follow-up for PID 56591:** Mir reported loading
+modules from the packaged `mir/server-platform` path and discovering its
+X11, Wayland, GBM-KMS and atomic-KMS drivers. It then logged
+`Not using logind for session management: Logind TakeControl call failed:
+Only owner of session may take control`, `Failed to find the current VT`
+and `No session management supported`. Both KMS drivers found the VM's
+`/dev/dri/card1` but reported `Failed to open device node: Permission denied`
+and marked the environment unsupported. The generated snap profile granted
+`/dev/dri/card[0-9]* rw`; no AppArmor denial of the DRM node was seen in
+this sample. Additional denied base-library reads included libevdev, libelf,
+libpciaccess, libexpat and libzstd, but this inspection did not establish
+whether any was fatal rather than a loader fallback. **Inference:** the
+SSH user's missing active seat/VT is the strongest observed explanation for
+the DRM/platform failure; base-library denials remain a separate unresolved
+policy question. Plugin dependencies and a real graphical-seat launch were
+not traced or verified.
 
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
 successful miracle-wm compositor/graphical seat, automatic user-unit
