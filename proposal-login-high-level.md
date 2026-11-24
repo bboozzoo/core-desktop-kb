@@ -415,3 +415,11 @@ Stop also worked, but broker crash did not stop the app immediately. No
 confined GDM login, miracle-wm desktop or graphical logout was verified.
 Build artifacts,
 model signing material and VM images remain outside this knowledge base.
+For the next owner-rebuildable test image, pin the Base, snapd, runtime,
+provider and gadget snap artifacts by SHA-256, use a fresh build directory
+with the owner-selected disposable root password supplied at build time,
+and document the signing-key/account assertion and optional snaps without
+committing any credentials. The current Base has a read-only root shadow,
+so changing that password in the running VM failed; owner-selected test
+users were instead added to extrausers after boot. This preparation is not
+a confined GDM login result.

@@ -191,12 +191,25 @@ process**, not for a running confined GDM worker or successful login.
 
 For user-context tests, root used `useradd --extrausers` to create the
 `login-test` account (UID/GID 1000, `sudo` group) in this disposable overlay;
-its password was randomly generated and recorded mode 0600 outside every
+its initial random password was recorded mode 0600 outside every
 repository, and a disposable public key permits SSH. A key-based SSH login
 as that account succeeded and reported an `unconfined` shell; logind listed
 its user session and user manager. No password value or private key was
 committed. This was **active account provisioning**, not evidence that GDM
 can authenticate or switch to that user.
+
+**Later account preparation, active on the same VM:** on 2026-11-24 the owner
+chose simpler disposable test passwords. `chpasswd` updated the
+`login-test` extrausers shadow entry; root also created `ubuntu` via
+`useradd --extrausers` (UID/GID 1001, `sudo` group). Both NSS password hashes
+matched their respective owner-chosen test inputs when recomputed locally;
+password-based SSH or GDM authentication was **not** verified. The older
+external random-password record is superseded but retained. Root's
+`/etc/passwd` and `/etc/shadow` resolve to the read-only
+`core26-desktop` squashfs. Plain and encrypted `chpasswd` attempts for
+root failed without changing its hash. The existing root SSH key still
+works; the owner chose a separate reproducible image build rather than a
+live host-wide shadow bind mount. No password or private key was committed.
 
 **Manual experiment setup:** after checking none of the three target names
 existed in host user-unit paths, root created new symlinks in
