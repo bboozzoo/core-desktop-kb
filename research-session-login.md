@@ -230,10 +230,24 @@ under the SSH user had the same enforcing/seccomp boundaries and ran in
 `user@1000.service/app.slice/snap.miracle-wm.miraclemsg-<UUID>.scope`,
 not the SSH login scope. This is snap app tracking for a helper, **not**
 evidence that an independently launched compositor can control the graphical
-logind seat. No compositor binary or graphical session was launched. A
-source timeout fix was committed to the local snapd experiment branch as
-`c247320180`, but was not yet installed or tested in this VM at the time of
-this observation.
+logind seat. No compositor binary or graphical session was launched. Subsequently, the
+VM's snapd snap was actively refreshed from revision `x1` to `x2` using an
+amd64 artifact built from the experiment branch at `c247320180` (SHA-256
+`877a80a6b1c8f10b5d8b9e1191447f05f48f7f3108581eec05a813bda6ceb100`);
+it still reports version `2.76.3`. With a normal session bus as `login-test`,
+`snap run --shell miracle-wm.miracle-wm-session` then logged a Documents
+portal `context deadline exceeded` warning after five seconds, entered
+`snap-confine`, created a transient snap tracking scope and exited the test
+shell successfully. A later host-side sample of this normal-bus shell showed
+`snap.miracle-wm.miracle-wm-session (enforce)`, UID/GID 1000, `Seccomp: 2`
+with two filters, in `user@1000.service/app.slice/snap.miracle-wm.miracle-wm-session-<UUID>.scope`.
+Host GDM stayed active and the snap GDM daemon inactive;
+the three manual connections persisted. This verifies the bounded **portal
+method reply** and snap-shell startup, not the compositor, a graphical seat
+or the proposed broker. The deadline does not bound initial session-bus
+connection/authentication. The refreshed artifact predates the later
+app-only-role hardening; testing it is not approval of unscoped privileged
+plugs.
 
 **Inspection limits:** no GDM password login or GDM PAM credential transition,
 independent session launch, miracle-wm compositor, automatic user-unit

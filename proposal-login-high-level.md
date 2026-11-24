@@ -325,10 +325,12 @@ On 2026-11-24, **active source work, not a working login**:
 
 - `canonical/ubuntu-core-desktop-snapd`, branch
   `bboozzoo/desktop-login-experiment`, commits `08648252d1`, `bb6dee1a16`,
-  `28b17d2ddf`, `4568856e3b`: `interfaces/builtin/{login_manager,session_manager,desktop_session}.go`,
+  `28b17d2ddf`, `4568856e3b`, `c247320180`, `3f5fbcb1e5` and
+  `d7f98c7dae`: `interfaces/builtin/{login_manager,session_manager,desktop_session}.go`,
   `cmd/snap-update-ns/change.go` and `daemon/api_desktop_sessions.go` provide
-  role declarations, validated per-file mount intent and a root-only,
-  point-in-time connected-app/revision query. Focused package tests, mount
+  app-only role declarations (including rejection of component hooks),
+  validated per-file mount intent and a root-only, point-in-time
+  connected-app/revision query. Focused package tests, mount
   retry regression and vet passed. The full host-Go daemon suite has an
   unrelated JSON-error-text mismatch; no live namespace update was tested.
 - `miracle-wm-org/miracle-wm`, branch `bboozzoo/desktop-login-experiment`,
