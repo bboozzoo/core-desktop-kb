@@ -579,15 +579,16 @@ this artifact's archived input is still `7ff73d0`.
 **Historical `core26-desktop` image trial, 2026-11-24:** the earlier image
 used a custom Base named `core26-desktop`, SHA-256
 `d1b651c656b44d41117b53819c07aa4be785c07f2de526a0931e4313e741f6e0`.
-Its workspace is now under
+Its workspace is retained under
 `/home/maciek/work/canonical/core-desktop/build-artifacts/2026-11-24/desktop-login-clean-image-20261124-437fdASg/`;
-the old `$HOME` path remains a compatibility symlink because a QEMU process
-was still using that pathname when the workspace was moved. A separate
-writable overlay and varstore remain there. Root SSH on port 59497 worked,
-snapd seeding completed, and GDM was disabled/inactive; host `gdm.service`
-did not exist. This image was a debug trial, not the requested custom
-`core26` image, and its GDM process failed to read `gdm.schemas` as noted below.
-The older persistent VM and overlay were not touched.
+a compatibility symlink remains at its old `$HOME` path. Root SSH on port
+59497 worked, snapd seeding completed, and GDM was disabled/inactive; host
+`gdm.service` did not exist. User logs from this debug trial showed the GDM
+`gdm.schemas` layout failure described below. At the owner's request, QEMU
+PID 3196 was stopped with ACPI powerdown and the trial's `pc.img` and
+`pc-clean-login-trial.qcow2` were removed; logs, provenance, source, snaps
+and OVMF varstore remain. This was the wrong `core26-desktop` target image.
+The older persistent VM disks were not changed.
 
 **Current custom `core26` Base build:** `core-base-desktop` branch
 `bboozzoo/desktop-login-experiment`, commit `4f08620656c42cc02cd9fdf05f4b9ba8e09d04c6`,
