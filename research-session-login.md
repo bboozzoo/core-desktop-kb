@@ -307,7 +307,24 @@ case exercised the registered miracle-wm bootstrap, GDM's PAM login or
 broker-crash recovery. The disposable test snap and build files were left
 in place; no user artifacts were removed.
 
-**Policy-only broker gate:** the overlay was then actively refreshed to snapd
+**Second registered provider, active VM setup:** a separate disposable
+strict snap `desktop-session-probe` (revision `x1`, SHA-256
+`f880c7e0cb70886d1ff43a8f274e186c0f307bef9f0502cee6f93d16db4c15b4`)
+was packed from unversioned scratch files outside Git at
+`../desktop-session-probe/{meta/snap.yaml,bin/linger,usr/share/wayland-sessions/probe.desktop}`.
+Its `linger` app ends in `exec /usr/bin/sleep 20`, declares an app-scoped
+`session-manager` plug, and is the `desktop-session` slot's registered app.
+The disposable VM connected that slot to the existing GDM consumer plug
+without disconnecting miracle-wm. The root-only snapd lookup for
+`desktop-session-probe.probe` returned HTTP 200 with app `linger`, revision
+`x1` and the expected source/target paths. The GDM snap namespace saw the
+probe file at the same device/inode (`1819:8`) as its provider source while
+the miracle-wm file remained visible. This validates two independent
+publication connections in one consumer snap; no Base broker launch or GDM
+session choice was exercised. The test snap was left installed.
+
+**Policy-only broker gate (before the second provider test):** the overlay
+was actively refreshed to snapd
 revision `x4`, built from `canonical/ubuntu-core-desktop-snapd` branch
 `bboozzoo/desktop-login-experiment` commit `b64cf8ce67627af4193074393b46acb771f655b2`
 (artifact SHA-256
