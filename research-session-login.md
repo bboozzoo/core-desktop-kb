@@ -682,6 +682,30 @@ or retry has yet been tested. The separate session snap's
 `/usr/share/gdm/greeter` layout is for GNOME Shell and does not populate the
 GDM app's namespace.
 
+**User-provided VM log, 2026-11-25 06:51:** after that schema layout was
+present, GDM advanced to `gdm_settings_get_value: assertion
+'settings->backends != NULL' failed`. This is a separate missing config
+backend, not a dconf session issue. In GDM 50.1 source (GNOME/gdm tag
+`50.1`, commit `31ab23d8f0cbfb350a4ed4d8cfaab4716e38f963`),
+`common/gdm-settings-desktop-backend.c::gdm_settings_desktop_backend_new()`
+returns `NULL` unless its filename is a regular file. `common/gdm-settings.c`
+adds backends for `GDM_CUSTOM_CONF` and `GDM_RUNTIME_CONF` only when those
+constructors succeed. The Ubuntu package defaults these to
+`/etc/gdm3/custom.conf` and `/run/gdm3/custom.conf`; the runtime snap contains
+`$SNAP/etc/gdm3/custom.conf` but had no layout for the absolute custom path,
+and the VM host has neither config file. **Inference, strongly supported by
+source and package inspection:** both backends are missing in GDM's mount
+namespace, leaving the list nil. The latest runtime change adds only
+`/etc/gdm3/custom.conf` as a per-file layout; this is enough to instantiate
+the file backend if Snap's namespace layout works as expected. The new
+runtime artifact is
+`build-artifacts/2026-11-25/gnome-runtime-gdm-config-CvkM764j/output/gnome-desktop-runtime_0.1_amd64.snap`
+(SHA-256 `878488190f76d61a1c9091da48096f16819d08578b5f9cca95161d15a77e5bd9`).
+It was copied to VM `/var/tmp/gnome-desktop-runtime-da396a9_amd64.snap`
+with matching SHA-256; it has **not** been installed or tested. The separate
+`Failed to find the GDM group` warning is an NSS/group provisioning issue,
+not the settings backend failure.
+
 **PAM success is not itself the Unix-user transition.** PAM performs
 module-specific authentication, account, credential and session work;
 GDM explicitly changes the Unix credentials in this path. PAM modules run

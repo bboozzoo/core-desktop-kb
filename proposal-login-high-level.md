@@ -389,15 +389,22 @@ On 2026-11-24, **active source work, not a working login**:
   policy; separately resolve the observed base-library read denials before
   claiming a working session.
 - `canonical/gnome-desktop-runtime`, same branch, commits `e6b4bec08c`,
-  `fa92c5d29e`, `c04c78ab66` and `c4d3baa`: `snap/snapcraft.yaml` stages
-  GDM PAM files, narrow keyring/worker layouts, `/usr/share/gdm/gdm.schemas`,
-  a **disabled** confined daemon with app-scoped login/session plugs and a
+  `fa92c5d29e`, `c04c78ab66`, `c4d3baa` and `da396a9`: `snap/snapcraft.yaml`
+  stages GDM PAM files, narrow keyring/worker layouts, per-file layouts for
+  `/usr/share/gdm/gdm.schemas` and `/etc/gdm3/custom.conf`, a **disabled**
+  confined daemon with app-scoped login/session plugs and a
   GDM-owned system D-Bus slot; the confined client is in `login-client/`.
   The replacement amd64 snap has SHA-256
   `b3584f24314e08df5ad647c7f2b683105e3767186baa2b064d7a96ba9400b62d` and
-  was seeded in the latest unbooted image. The earlier `c04c78ab66` snap
-  (SHA-256 `d32f5fc7c44e53dbeaec490e8f23898f612b108d89f8641a2ae366c74a6dada5`)
-  lacks the schema layout. The earlier snap's
+  was seeded in the latest unbooted image. A subsequent snap from `da396a9`
+  with the custom.conf mapping has SHA-256
+  `878488190f76d61a1c9091da48096f16819d08578b5f9cca95161d15a77e5bd9`;
+  it was copied to the VM's `/var/tmp` for manual install but has not been
+  installed. The settings-backend assertion was source-traced to absent
+  custom/runtime keyfile backends, not a dconf session. The earlier
+  `c04c78ab66` snap (SHA-256
+  `d32f5fc7c44e53dbeaec490e8f23898f612b108d89f8641a2ae366c74a6dada5`)
+  lacks the schemas layout. The earlier snap's
   [VM check](research-session-login.md#separate-2026-11-24-interface-smoke-vm)
   verified only the client's layout/executable path in the GDM app namespace.
   PAM, credentials, seat and safe host-to-snap GDM handover remain untested.
