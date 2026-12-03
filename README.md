@@ -24,6 +24,7 @@ inspection limits and open research questions.
 | [research-session-services-model.md](research-session-services-model.md) | User-systemd startup through snap entrypoints, unit overrides, the content dispatcher, runtime paths, shared per-user state, trust and desktop-version coupling. |
 | [research-desktop-launch.md](research-desktop-launch.md) | Desktop-entry broker, direct `snap-confine` access, `StartTransientUnit` permissions, environment-based routing, review findings and VM evidence. |
 | [research-base-integration.md](research-base-integration.md) | Source/payload inventories, writable paths, account facilities, PAM and host-resource registration, current composition mechanisms and their limits. |
+| [login-accountsservice.md](login-accountsservice.md) | AccountsService payload sizing for the core26 base and the helper-backend question (perl `adduser` vs shadow `useradd`/extrausers). |
 
 ## Proposals
 
