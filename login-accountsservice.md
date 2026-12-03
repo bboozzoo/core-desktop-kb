@@ -120,6 +120,37 @@ switch dbname), `1011_extrausers_toggle.patch`, `1013_extrausers_deluser.patch`,
 | useradd, userdel, groupadd/del, gpasswd | `--extrausers` flag |
 | chpasswd | none — needs the 1017-patched rebuild the accountsservice-snap fork already builds (C, per-arch) |
 
+### The core26 base already wires extrausers (verified, `core-base-desktop` `f6e143e3`)
+
+Read-only inspection of the repo and the built `core26_20261126+desktop` snap
+confirms the base carries the extrausers user database, NSS and PAM wiring:
+
+- Slices `libpam-modules-bin_extrausers` and `libnss-extrausers_libs`
+  (`snapcraft.yaml` lines 178/187) pull `pam_extrausers.so`,
+  `pam_extrausers_chkpwd/_update` and `libnss_extrausers.so.2`.
+- `hooks/013-setup-extrausers.chroot` creates
+  `/var/lib/extrausers/{passwd,shadow,group,gshadow}` (640 `root:shadow`),
+  rewrites nsswitch to `passwd/group/shadow: files systemd extrausers`, and
+  verifies `pam_extrausers.so` in `/etc/pam.d/common-{auth,password}`;
+  `hooks/010-fixup-permissions.chroot` chowns `pam_extrausers_chkpwd`
+  `root:shadow` 2755; `hooks-build/100-factory-files.build` factory-seeds
+  `/var/lib/extrausers` into the writable overlay.
+- The built snap shows the PAM lines live in `/etc/pam.d/common-auth` /
+  `common-password`, and `useradd`/`userdel` respond to `--extrausers`.
+- `chpasswd` is **not** extrausers-aware in the current base: it is the plain
+  `passwd_bins` slice cut. Confirmed live on the core26 VM (2026-11-26):
+  `echo '<user>:<crypt>' | sudo chpasswd -e` fails with `cannot lock
+  /etc/passwd; try again later`, while `passwd` (which has the `try_extrausers`
+  auto-switch) works. The accountsservice-snap comments claiming the base
+  "bakes the 1017 extrausers-fallback build" describe the old
+  fat/desktop-variant lineage (`variants/desktop/static/usr/sbin/chpasswd`)
+  and are stale for this base — the 1017 build lives in accountsservice-snap
+  as `chpasswd.real` (amd64, md5 `91b60d39…`) / `chpasswd.real-arm64` (md5
+  `c459c705…`), built from ucd-ppa resolute shadow 4.17.4 + the patch series
+  + 1017 and verified under qemu-user. A base-shipped daemon's `SetPassword`
+  (`chpasswd -e`) therefore requires that 1017 build in place of the
+  `passwd_bins` chpasswd.
+
 ### Perl-free delta (measured)
 
 Switching CreateUser back to upstream `useradd` removes adduser + perl-base
