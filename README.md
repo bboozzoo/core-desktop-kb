@@ -25,6 +25,7 @@ inspection limits and open research questions.
 | [research-desktop-launch.md](research-desktop-launch.md) | Desktop-entry broker, direct `snap-confine` access, `StartTransientUnit` permissions, environment-based routing, review findings and VM evidence. |
 | [research-base-integration.md](research-base-integration.md) | Source/payload inventories, writable paths, account facilities, PAM and host-resource registration, current composition mechanisms and their limits. |
 | [login-accountsservice.md](login-accountsservice.md) | AccountsService payload sizing for the core26 base and the helper-backend question (perl `adduser` vs shadow `useradd`/extrausers). |
+| [research-accounts-dbus-api.md](research-accounts-dbus-api.md) | `org.freedesktop.Accounts` D-Bus API surface, what GDM consumes through libaccountsservice, and how a base-shipped D-Bus-activated service is wired. |
 
 ## Proposals
 
@@ -40,6 +41,7 @@ available feature.
 | [proposal-login-high-level.md](proposal-login-high-level.md) | ASCII overview of the brokered alternative: interface connections, session publication, authentication, independent snap launch and two-way lifetime handling. Links to the detailed contracts; not a separate design. |
 | [proposal-login-manager.md](proposal-login-manager.md) | Superprivileged login authority, an in-sandbox leader or independently launched session app, proposed interface roles, launch/lifetime contract, GDM/SDDM adaptations and validation. Names and APIs are not implemented contracts. |
 | [proposal-base-integration.md](proposal-base-integration.md) | Host registration and composition without OverlayFS, interface alternatives, per-file session publication, helper packaging, account/state ownership and boot/refresh/rollback requirements. |
+| [proposal-accounts-thin-service.md](proposal-accounts-thin-service.md) | Thin standalone `org.freedesktop.Accounts` service in the core26 base: GDM-first API scope, D-Bus activation wiring, snapd client mediation, phasing. |
 
 ## Topic shortcuts
 
