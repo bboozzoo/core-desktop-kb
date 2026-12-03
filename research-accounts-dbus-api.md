@@ -27,7 +27,11 @@ throwaway `ubuntu:26.04` (resolute) container, `unsquashfs` listings of the
 Not verified: live calls from a running greeter on a VM; the full set of
 consumers beyond GDM (see open items in the proposal). GDM links
 libaccountsservice as a library; the D-Bus traffic below is what that library
-issues, not a fresh GDM-side observation.
+issues, not a fresh GDM-side observation. The method-semantics and
+authorization sections below come from the same revision's `daemon.c` and
+`user.c` implementations (`daemon_local_*` handlers, `user_set_*` handlers),
+read-only, so they describe the archive build's behaviour, not upstream
+variants.
 
 ## API surface (from the interface XML)
 
@@ -58,6 +62,59 @@ User objects `org.freedesktop.Accounts.User` (paths `/org/freedesktop/Accounts/U
   `AutomaticLogin(b)`, `SystemAccount(b)`, `LocalAccount(b)`.
 - Signal: `Changed`.
 
+## Method semantics (expected functionality)
+
+The daemon keeps an in-process cache of user objects (username → user,
+`priv->users` in `daemon.c`) and hands out object paths
+(`/org/freedesktop/Accounts/User<UID>`). Clients read/write those objects via
+`org.freedesktop.Accounts.User` and `org.freedesktop.DBus.Properties`; changes
+travel as signals. Reading is open to any caller; privileged writes are
+polkit-authorized (next section).
+
+Manager methods:
+
+| Method | Expected functionality |
+| --- | --- |
+| `FindUserByName(s) → o` | Resolve a username to the user's object path, loading it on demand; error if absent. |
+| `FindUserById(x) → o` | Same, by UID. |
+| `CacheUser(s) → o` | Load the user, mark it **cached**, return its path. Only cached (non-system) users are returned by `ListCachedUsers`, and the daemon keeps cached users alive across its internal reloads. Greeters call this so the account shows up in the login list and its data stays warm. |
+| `UncacheUser(s)` | Clear the cached flag, drop the user's saved state (it stops appearing in `ListCachedUsers`). |
+| `ListCachedUsers → ao` | Object paths of all cached, non-system users — the greeter's user list. |
+| `CreateUser(s name, s fullname, i accountType) → o` | Create an account (on UC: extrausers via the shadow helper), return its path, emit `UserAdded`. `accountType` 0=standard, 1=administrator. |
+| `DeleteUser(x id, b removeFiles)` | Delete the account, optionally with home; emit `UserDeleted`. |
+| `GetUsersLanguages → as` | Languages in use across non-system users, frequency-sorted (language-selection UIs). |
+
+Signals: `UserAdded(o)` / `UserDeleted(o)` fire when a record appears or
+disappears (the daemon watches passwd/extrausers, so external changes trigger
+them too). Manager properties: `DaemonVersion(s)` (daemon version string),
+`HasNoUsers(b)`, `HasMultipleUsers(b)`, `AutomaticLoginUsers(ao)` (paths of
+autologin-enabled users, read by GDM's autologin handling).
+
+User-object read properties:
+
+| Group | Properties |
+| --- | --- |
+| Identity | `Uid(t)`, `UserName`, `RealName`, `AccountType(i)` (0 standard, 1 admin), `HomeDirectory`, `Shell`, `SystemAccount(b)`, `LocalAccount(b)` |
+| Locale/session | `Language`, `Languages(as)`, `FormatsLocale`, `InputSources(aa{ss})`, `Session`, `SessionType`, `XSession`, `Location` |
+| Look | `IconFile`, `BackgroundFile`, `XKeyboardLayouts(as)` |
+| Login stats | `LoginFrequency(t)`, `LoginTime(x)`, `LoginHistory(a(xxa{sv}))`, `XHasMessages(b)` |
+| Access flags | `Locked(b)`, `PasswordMode(i)` (0 regular, 1 set-at-login, 2 disabled), `PasswordHint`, `AutomaticLogin(b)`, `Saved(b)` (user configured at least once through this API) |
+
+User writes, by function:
+
+- Locale/session: `SetLanguage`, `SetSession`, `SetSessionType` (persist the
+  user's selection; the GDM-needed set), plus `SetLanguages`, `SetFormatsLocale`,
+  `SetInputSources`, `SetLocation`.
+- Identity: `SetRealName`, `SetUserName` (rename), `SetEmail`,
+  `SetHomeDirectory`, `SetShell`.
+- Display: `SetIconFile`, `SetBackgroundFile`, `SetXKeyboardLayouts`,
+  `SetXHasMessages` (the unread-messages dot), `SetXSession`.
+- Credentials/access (admin): `SetPassword(s password, s hint)`,
+  `SetPasswordHint`, `SetPasswordMode(i)`, `SetLocked(b)`, `SetAccountType(i)`,
+  `SetAutomaticLogin(b)`.
+- Expiry (admin): `GetPasswordExpirationPolicy`, `SetPasswordExpirationPolicy`,
+  `SetUserExpirationPolicy`.
+
 ## What GDM consumes (GDM 50.1 via libaccountsservice)
 
 GDM talks to the service only through libaccountsservice (`ActUserManager` /
@@ -85,6 +142,41 @@ other desktop consumers (GNOME Shell user menu, gnome-control-center, a
 first-boot wizard) would need more; local desktop repos
 (`ubuntu-desktop-session-snap`, `ubuntu-core-desktop`, provd) contain no
 AccountsService D-Bus code today — only build/CI scripts reference it.
+
+## Polkit authorization
+
+Yes — the daemon polkit-checks every privileged method, and the mapping is
+declared in the interface XML:
+
+- Caller identity: the daemon resolves the caller via
+  `GetConnectionUnixUser`/`GetConnectionUnixProcessID` on the bus (the fork's
+  confined-daemon slot policy grants those; a base-shipped unconfined
+  service just performs the lookup).
+- Authorization: `org.freedesktop.PolicyKit1.Authority.CheckAuthorization`
+  (`polkit_authority_check_authorization`, `daemon.c`), with one of three
+  actions: `org.freedesktop.accounts.user-administration` (admin ops:
+  `CreateUser`, `DeleteUser`, `CacheUser`, `UncacheUser`, `SetPassword`,
+  `SetAccountType`, `SetLocked`, `SetAutomaticLogin`, expiry setters),
+  `org.freedesktop.accounts.change-own-password` (own `SetPassword`/
+  `SetPasswordMode`), `org.freedesktop.accounts.change-own-user-data`
+  (own `SetRealName`, `SetLanguage`, `SetSession`, `SetIconFile`, …). The
+  self-vs-other routing is per handler (`user.c`: same caller →
+  `change-own-*`, otherwise `user-administration`).
+- Declarative part: the per-method action comes from annotations on the
+  interface XML; unannotated accesses (reads, getters) are allowed by default
+  (`user.c`). The action policy files ship with the package
+  (`usr/share/polkit-1/actions/org.freedesktop.accounts.policy`).
+- Side channel: the daemon watches the polkit authority's `Changed` signal so
+  cached authorization decisions are dropped when policy changes (the fork's
+  slot policy grants this receive for the confined daemon).
+
+Thin-service implication (inference): with the service unconfined in the
+base, polkit is the only authorization gate for admin ops — the same trust
+model as the real daemon on a normal Ubuntu host, and a plain D-Bus call
+since `polkitd` is already in the base. The GDM-fired subset (`SetLanguage`/
+`SetSession`/`SetSessionType` on the user themself) resolves without a polkit
+agent prompt, so the thin service's P1/P2 need no polkit interaction;
+admin ops (P3) need the service to act as a polkit client.
 
 ## Base wiring for a D-Bus-activated system service
 
