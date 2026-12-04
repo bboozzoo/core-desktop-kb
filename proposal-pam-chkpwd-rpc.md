@@ -7,6 +7,9 @@ password and account-expiry checks by confined GDM and screen lockers. It does
 not replace PAM or authorize session launch. The helper contracts and the
 root-worker caveat are documented in
 [login research](research-session-login.md#pam-password-helper-contracts-and-selection).
+The [general IPC proposal](proposal-ipc.md) owns transport alternatives and
+flow diagrams. Its hybrid approach is now preferred for exploration, but
+neither this PAM binding nor its transport has been selected or tested.
 
 The 2026-12-04 review was read-only. Source references: `linux-pam/linux-pam`,
 tag `v1.7.4`, `a9eba8dc365abcf52e747240a67c280cf7050bfd`,
@@ -58,8 +61,9 @@ not become an oracle for other accounts. A trusted root GDM worker may need
 to check a selected login account; that broader authority must be deliberate,
 not inferred from an arbitrary username supplied over IPC. Invoking a real
 helper from a root service bypasses its ordinary same-UID check, so blindly
-forwarding requests would grant too much authority. Keep greeter/user-session
-apps out of the privileged connection.
+forwarding requests would grant too much authority. Keep greeter and ordinary
+user-session apps out of the login-worker connection; only the intended
+locker app may receive the narrower self-check capability.
 
 ### Prerequisite: does PAM reach the helper?
 
@@ -74,12 +78,19 @@ separate review; no direct access to either shadow database is proposed here.
 
 ### Alternatives and validation
 
-- **D-Bus with FD passing:** preferred candidate for connection-mediated
-  caller authorization; verify that the bus, receiving service and AppArmor
-  policy allow passing the input FD without exposing the secret as a message
-  argument.
-- **Private socket:** potential simpler stream transport, but needs an equally
-  precise caller-identity and connection policy. Neither transport is selected.
+The earlier D-Bus-first preference is superseded by the
+[hybrid IPC discussion](proposal-ipc.md): dedicated Varlink sockets alongside
+a private policy-mediated bus, with one primary transport per capability.
+This changes the exploration preference, not the implementation status.
+
+- **Separate Varlink sockets:** candidate first PAM binding, separating
+  self-account checks from login-worker authority. Requires precise peer
+  identity, role/account checks and verified password-FD support.
+- **D-Bus with FD passing:** retained alternative for method-level mediation;
+  verify the bus, receiving service and AppArmor policy permit passing the
+  input FD without exposing the secret as a message argument. The dedicated
+  private bus is preferred for the general IPC domain; the existing system
+  bus remains an alternative. Neither PAM transport is selected.
 - **Direct execution of the host helper from the consumer:** rejected; it
   widens a sensitive privileged execution permission to a confined requester.
 
@@ -88,6 +99,6 @@ worker and each intended locker: verify helper invocation (or lack of it),
 namespace-visible paths and confinement transitions. Check valid/invalid and
 empty passwords, unknown users, both databases, `nullok`/`nonull`, expiry
 status/stdout, and service failure. Test that an unauthorized app or locker
-cannot check another account, and that no password appears in argv, D-Bus
+cannot check another account, and that no password appears in argv, IPC
 message fields or logs. No such VM test or security boundary check was done
 in this review.

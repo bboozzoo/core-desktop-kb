@@ -1047,3 +1047,6 @@ retaining a confined session leader.
 compares host-managed and snap-local PAM views. Account registration, policy
 registration and authenticated session-launch authority remain distinct;
 none is established merely by putting payload in a runtime snap.
+The [IPC proposal](proposal-ipc.md) compares privileged-service transports
+and describes a preferred, untested hybrid; the
+[PAM helper proposal](proposal-pam-chkpwd-rpc.md) owns its authentication use case.
