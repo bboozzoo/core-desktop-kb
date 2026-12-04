@@ -597,7 +597,15 @@ build, not the Store Base). Artifact:
 `/home/maciek/work/canonical/core-desktop/build-artifacts/2026-11-24/core26-broker-rebuild-20261124-Rm3xujPa/output-parent/output/core26_20261124+desktop_amd64.snap`,
 SHA-256 `aea8c2aa130c734b4a5530c47303c1a275379a9372e0040e763c01eb0576f733`.
 It contains the dormant broker binary, unit and bus policy, but no host GDM
-or desktop PAM files.
+or desktop PAM files. Follow-up commit `b447ea7d2d8a4c3dfc5e3bde6f58768c23c4fa0a`
+adds the GDM NSS account `gdm` with UID/GID 200 and an empty `/var/lib/gdm`
+stub only in the desktop variant; it adds no writable home mount. The rebuilt
+`core26` snap is
+`/home/maciek/work/canonical/core-desktop/build-artifacts/2026-11-25/core26-gdm-identity-only-8k1a9WNT/output-parent/output/core26_20261125+desktop_amd64.snap`
+(SHA-256 `0114086c19d7e66e2c59d1c7bd613122eb55ba953d083f5f0ee93d08a556ed8b`).
+Hook tests passed. It was copied to the VM as
+`/var/tmp/core26-gdm-identity-only-b447ea7_amd64.snap` with matching hash,
+but has not been installed.
 
 **Current signed-model image build, 2026-11-24:** image source
 `canonical/ubuntu-core-desktop` commit `d010d19944130c31cb6050cd1ea80e5b62aea1cd`
@@ -612,9 +620,18 @@ require `core26-desktop`. Image:
 SHA-256 `78522d2048536e484ce4d38acdc28f44163a2afad473db26116216a797afffbe`.
 The seed manifest lists `core26 x1` and no `core26-desktop`, `accountsservice`
 or `provd`. The mode-0600 build log and provenance manifests remain outside
-Git. **This image has not been booted.** Root password `root`, two test-user
-provisioning, PAM, GDM startup, graphical seat and broker lifetime are not
-verified. The earlier trial VM still runs the old `core26-desktop` image.
+Git. The image itself was not booted by this session; the user reports a VM
+is available. A later read-only SSH check at `vsock%59467` showed custom
+`core26` x2, GDM runtime x2 in devmode, and the GDM service inactive. The
+`gdm` service account/group are present at UID/GID 200; `login-test` and
+`ubuntu` are absent. `root` exists as UID 0, but its shadow password is locked
+on this VM. Default `ssh root@vsock%59467` authentication failed; root access
+with the experiment's client key succeeded. The source Base creates root with
+a locked hash (`hooks/000-provide-uids-gids.chroot`); the image builder sets a
+password only while building its custom Base copy (`build.sh`, `usermod
+--prefix`). The VM's image origin and whether a previous refresh changed its
+root hash were not independently established. PAM, GDM startup, graphical
+seat and broker lifetime remain unverified.
 
 ### Confined GDM runtime build, 2026-11-24 (host, not VM)
 
@@ -627,8 +644,17 @@ commit `c4d3baaf7dca4089ab1fcf390e5e7a94e9edb1fd` added a per-file
 `build-artifacts/2026-11-24/gnome-runtime-gdm-schemas-20261124-FfpI8utU/output/gnome-desktop-runtime_0.1_amd64.snap`
 (SHA-256 `b3584f24314e08df5ad647c7f2b683105e3767186baa2b064d7a96ba9400b62d`).
 Packed manifest inspection confirmed the mapping source exists and GDM stays
-disabled. The new snap was included in the later image build, not installed
-into the older active trial VM; no GDM restart after this fix has been tested.
+disabled. A later VM log showed the settings backend still nil. Runtime
+commit `da396a9ea6db779a618c027559eaaab3b888154a` adds a per-file
+`/etc/gdm3/custom.conf` mapping and a private tmpfs at `/var/lib/gdm`; the
+new snap is at
+`build-artifacts/2026-11-25/gnome-runtime-gdm-tmpfs-0YYQi7Ns/output/gnome-desktop-runtime_0.1_amd64.snap`
+(SHA-256 `c78e6766cd1052b1568b580caa8269fbfea61aa0a4a6056096a045854e2f7b85`).
+It was copied to the VM at
+`/var/tmp/gnome-desktop-runtime-gdm-tmpfs-a3dc446_amd64.snap` with matching
+hash, not installed. Snapcraft's accepted layout syntax did not expose a
+`mode` override; tmpfs uses its snapd default. Runtime writability as UID
+gdm remains unverified.
 
 `gdm-system-bus` is a system D-Bus **slot** scoped to the disabled `gdm` app.
 The runtime does not declare a `gdm-system-bus` plug. GNOME Shell has the
@@ -682,29 +708,24 @@ or retry has yet been tested. The separate session snap's
 `/usr/share/gdm/greeter` layout is for GNOME Shell and does not populate the
 GDM app's namespace.
 
-**User-provided VM log, 2026-11-25 06:51:** after that schema layout was
+**User-provided VM log, 2026-11-25 06:51:** after the schema layout was
 present, GDM advanced to `gdm_settings_get_value: assertion
-'settings->backends != NULL' failed`. This is a separate missing config
-backend, not a dconf session issue. In GDM 50.1 source (GNOME/gdm tag
-`50.1`, commit `31ab23d8f0cbfb350a4ed4d8cfaab4716e38f963`),
+'settings->backends != NULL' failed`. This is a missing settings backend,
+not a dconf-session problem. In GDM 50.1 source (GNOME/gdm tag `50.1`, commit
+`31ab23d8f0cbfb350a4ed4d8cfaab4716e38f963`),
 `common/gdm-settings-desktop-backend.c::gdm_settings_desktop_backend_new()`
-returns `NULL` unless its filename is a regular file. `common/gdm-settings.c`
-adds backends for `GDM_CUSTOM_CONF` and `GDM_RUNTIME_CONF` only when those
-constructors succeed. The Ubuntu package defaults these to
-`/etc/gdm3/custom.conf` and `/run/gdm3/custom.conf`; the runtime snap contains
-`$SNAP/etc/gdm3/custom.conf` but had no layout for the absolute custom path,
-and the VM host has neither config file. **Inference, strongly supported by
-source and package inspection:** both backends are missing in GDM's mount
-namespace, leaving the list nil. The latest runtime change adds only
-`/etc/gdm3/custom.conf` as a per-file layout; this is enough to instantiate
-the file backend if Snap's namespace layout works as expected. The new
-runtime artifact is
-`build-artifacts/2026-11-25/gnome-runtime-gdm-config-CvkM764j/output/gnome-desktop-runtime_0.1_amd64.snap`
-(SHA-256 `878488190f76d61a1c9091da48096f16819d08578b5f9cca95161d15a77e5bd9`).
-It was copied to VM `/var/tmp/gnome-desktop-runtime-da396a9_amd64.snap`
-with matching SHA-256; it has **not** been installed or tested. The separate
-`Failed to find the GDM group` warning is an NSS/group provisioning issue,
-not the settings backend failure.
+returns `NULL` unless its path is a regular file. `common/gdm-settings.c`
+adds the backend only if it can construct one for `GDM_CUSTOM_CONF` or
+`GDM_RUNTIME_CONF`. Ubuntu defaults these to `/etc/gdm3/custom.conf` and
+`/run/gdm3/custom.conf`; the package stages `$SNAP/etc/gdm3/custom.conf`, but
+without a layout GDM cannot see that file. Read-only SSH confirmed neither
+config file is in the Base namespace, while the prior installed runtime did
+not have the custom.conf layout. **Inference:** GDM therefore had neither
+backend. The per-file custom.conf layout and `/var/lib/gdm` tmpfs are in the
+new snap listed above but have not been installed, so the proposed fix is
+unverified. The separate `Failed to find
+the GDM group` warning is a Base NSS issue; the user/group snap is copied to
+the same VM but also not installed.
 
 **PAM success is not itself the Unix-user transition.** PAM performs
 module-specific authentication, account, credential and session work;
