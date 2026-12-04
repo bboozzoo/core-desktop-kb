@@ -103,6 +103,11 @@ the system bus.
 4. P4: whatever else `gnome-control-center`/Shell need; remaining methods stay
    `NotSupported`.
 
+`chpasswd` is not on the GDM-first critical path: nothing GDM calls changes
+passwords, so the 1017 extrausers chpasswd (see
+[login-accountsservice.md](login-accountsservice.md)) lands only with P3's
+`SetPassword`. P1/P2 need the base's stock `passwd_bins` chpasswd as-is.
+
 Acceptance can reuse the accountsservice snap's existing smoke coverage
 (`/usr/libexec/accounts-daemon` bus smoke) against the base payload.
 
