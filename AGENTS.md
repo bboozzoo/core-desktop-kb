@@ -19,6 +19,8 @@ machine-specific paths and context that do not belong in this repository.
   findings the host, snapd version and date. Say whether inspection was
   read-only or active, and what was not verified.
 - Keep observation separate from inference.
+- When building an Ubuntu Core image, convert the raw image to a compressed
+  qcow2 image with `qemu-img convert -c -O qcow2` before use.
 
 ## Sources
 
@@ -76,3 +78,22 @@ working instructions, not topic documents.
 
 - Drop the `core26-desktop` base snap and use stock `core26` as the boot base,
   like other Ubuntu Core systems, without desktop-specific files in that base.
+
+## Design approach: exposing host capabilities to confined snaps
+
+- Do **not** widen a confined snap's AppArmor to execute a sensitive setuid
+  host binary (e.g. `unix_chkpwd`) so a theoretically untrusted consumer can
+  call it. The access is too broad to hand to a confined consumer directly.
+- Preferred route (the same pattern as the Base broker / `desktop-session-lookup`):
+  the base snap ships an **unconfined** service; the confined requester reaches
+  it over D-Bus (AppArmor mediates the send meaningfully) or over a private
+  socket. A call that gets through the D-Bus policy implies the caller has the
+  relevant interface connection attached, so that is the caller-verification
+  signal. The unconfined service then performs the privileged task for the
+  requester.
+- Drop-in variant: use snap mounts to expose an integration tool in place of
+  the real one for the confined snap; the integration tool forwards the request
+  to the unconfined service provider on behalf of the requesting service.
+- Status: this is design guidance for the experiment only. PAM integration is
+  under separate research (own session and findings document); implement the
+  unconfined service / setuid gesture only after that review.
