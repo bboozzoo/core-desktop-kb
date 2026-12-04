@@ -113,6 +113,55 @@ Arch keeps the vendor GDM PAM service under `/usr/lib/pam.d`; Ubuntu Core's
 installed service files are under `/etc/pam.d`. Do not generalize one
 distribution's vendor-file path to the other.
 
+### PAM password-helper contracts and selection
+
+**Read-only source review, 2026-12-04; not a new VM observation.** In
+`linux-pam/linux-pam` tag `v1.7.4`, commit
+`a9eba8dc365abcf52e747240a67c280cf7050bfd`,
+[`pam_unix_auth.c`](https://github.com/linux-pam/linux-pam/blob/a9eba8dc365abcf52e747240a67c280cf7050bfd/modules/pam_unix/pam_unix_auth.c)
+gets the authentication token from PAM. Its
+[`support.c`](https://github.com/linux-pam/linux-pam/blob/a9eba8dc365abcf52e747240a67c280cf7050bfd/modules/pam_unix/support.c)
+conditionally forks its build-time `CHKPWD_HELPER` with `USER nullok` or
+`USER nonull`, writes the password followed by NUL to its stdin pipe and
+reads its exit status. It also invokes the helper with an empty password
+when checking blank-password eligibility. For account checks,
+[`pam_unix_acct.c`](https://github.com/linux-pam/linux-pam/blob/a9eba8dc365abcf52e747240a67c280cf7050bfd/modules/pam_unix/pam_unix_acct.c)
+executes `USER chkexpiry` and reads both exit status and a decimal days-left
+value on stdout. The
+[`unix_chkpwd.c`](https://github.com/linux-pam/linux-pam/blob/a9eba8dc365abcf52e747240a67c280cf7050bfd/modules/pam_unix/unix_chkpwd.c)
+helper rejects terminal stdin and restricts a non-root real UID from checking
+another user's shadow entry. These sources were not matched to the installed
+base build.
+
+Ubuntu `pam`, branch `ubuntu/resolute`, commit
+`b4638e8184dcdb6f868756d0b1cde03e38bb3609`,
+[`debian/patches/extrausers.patch`](https://git.launchpad.net/ubuntu/+source/pam/plain/debian/patches/extrausers.patch?id=b4638e8184dcdb6f868756d0b1cde03e38bb3609)
+adds `pam_extrausers` as a copy of `pam_unix` for
+`/var/lib/extrausers/{passwd,shadow}`. Its module similarly calls
+`/usr/sbin/pam_extrausers_chkpwd` with `USER nullok`, `USER nonull` or
+`USER chkexpiry`; authentication sends the NUL-terminated password on
+stdin and takes the helper exit status, while expiry returns status and a
+textual integer plus newline on stdout. The implementations differ in
+input bounds and error behavior; identical semantics were not established.
+The local `canonical/core-base-desktop` experiment branch,
+`83652232e72d49d6722bf5a16a8dfdf42c22f84f`,
+`static/etc/pam.d/common-auth` tries `pam_extrausers.so` before
+`pam_unix.so`; `common-account` includes `pam_unix.so`, not
+`pam_extrausers.so`. Strings from the separately inspected local extracted
+base payload (`../build-artifacts/tmp-inspect/base26-new/`) show both
+`/usr/sbin` helper paths; its exact package build was not established, and
+this does not show whether either helper was executed.
+
+**Helper-selection limit:** Ubuntu's extrausers `passverify.c` tries direct
+shadow lookup first. On failure it returns `PAM_UNIX_RUN_HELPER` only if
+the module has non-root effective UID or its SELinux condition applies; a
+root GDM worker can return `PAM_AUTHINFO_UNAVAIL` without executing the
+helper. Upstream `pam_unix` also attempts a direct lookup where configured,
+but has different fallback behavior. The actual confined GDM and locker
+helper paths, package build options and shadow-read failures were **not
+traced**. See the [brokered-check proposal](proposal-pam-chkpwd-rpc.md)
+for a candidate IPC/drop-in design, not an observed facility.
+
 ## Observed Ubuntu Core VM
 
 **Authentication and session registration:** A root GDM worker from

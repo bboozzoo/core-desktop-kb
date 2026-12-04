@@ -42,6 +42,7 @@ available feature.
 | [proposal-login-manager.md](proposal-login-manager.md) | Superprivileged login authority, an in-sandbox leader or independently launched session app, proposed interface roles, launch/lifetime contract, GDM/SDDM adaptations and validation. Names and APIs are not implemented contracts. |
 | [proposal-base-integration.md](proposal-base-integration.md) | Host registration and composition without OverlayFS, interface alternatives, per-file session publication, helper packaging, account/state ownership and boot/refresh/rollback requirements. |
 | [proposal-accounts-thin-service.md](proposal-accounts-thin-service.md) | Thin standalone `org.freedesktop.Accounts` service in the core26 base: GDM-first API scope, D-Bus activation wiring, snapd client mediation, phasing. |
+| [proposal-pam-chkpwd-rpc.md](proposal-pam-chkpwd-rpc.md) | Candidate confined PAM helper-path drop-ins forwarding Unix and extrausers password checks to an unconfined base service; helper contracts, authority limits and prerequisites. |
 
 ## Topic shortcuts
 
@@ -50,6 +51,9 @@ available feature.
   [execution-model comparison](proposal-login-manager.md#execution-model).
 - **Authentication and changing Unix user:**
   [credential transition and confinement](research-session-login.md#credential-transition-and-confinement).
+- **PAM password helpers and brokered checks:**
+  [helper contracts and selection](research-session-login.md#pam-password-helper-contracts-and-selection),
+  [drop-in/IPC proposal](proposal-pam-chkpwd-rpc.md).
 - **Dedicated greeter accounts and SDDM:**
   [service identities and comparison](research-session-login.md#service-identities-and-the-sddm-comparison).
 - **Environment setup and why the broker exists:**
