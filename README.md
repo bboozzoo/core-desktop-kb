@@ -43,7 +43,7 @@ available feature.
 | [proposal-base-integration.md](proposal-base-integration.md) | Host registration and composition without OverlayFS, interface alternatives, per-file session publication, helper packaging, account/state ownership and boot/refresh/rollback requirements. |
 | [proposal-accounts-thin-service.md](proposal-accounts-thin-service.md) | Thin standalone `org.freedesktop.Accounts` service in the core26 base: GDM-first API scope, D-Bus activation wiring, snapd client mediation, phasing. |
 | [proposal-pam-chkpwd-rpc.md](proposal-pam-chkpwd-rpc.md) | Candidate confined PAM helper-path drop-ins forwarding Unix and extrausers password checks to an unconfined base service; helper contracts, authority limits and prerequisites. |
-| [proposal-ipc.md](proposal-ipc.md) | Preferred but untested hybrid of dedicated Varlink sockets and a private, policy-mediated D-Bus bus; binding model, flow diagrams, alternatives, authorization and lifecycle checks. |
+| [proposal-ipc.md](proposal-ipc.md) | Preferred but untested hybrid of dedicated Varlink sockets and a private, policy-mediated D-Bus bus; binding model, flow diagrams, alternatives, host/target-account/session execution contexts, authorization and lifecycle checks. |
 
 ## Topic shortcuts
 

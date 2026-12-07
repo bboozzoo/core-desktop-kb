@@ -7,9 +7,11 @@ password and account-expiry checks by confined GDM and screen lockers. It does
 not replace PAM or authorize session launch. The helper contracts and the
 root-worker caveat are documented in
 [login research](research-session-login.md#pam-password-helper-contracts-and-selection).
-The [general IPC proposal](proposal-ipc.md) owns transport alternatives and
-flow diagrams. Its hybrid approach is now preferred for exploration, but
-neither this PAM binding nor its transport has been selected or tested.
+The [general IPC proposal](proposal-ipc.md) owns transport alternatives,
+flow diagrams and the [execution-context model](proposal-ipc.md#execution-contexts).
+Its hybrid approach is preferred for exploration, but neither this PAM binding,
+its transport nor the target-account worker discussed below has been selected
+or tested.
 
 The 2026-12-04 review was read-only. Source references: `linux-pam/linux-pam`,
 tag `v1.7.4`, `a9eba8dc365abcf52e747240a67c280cf7050bfd`,
@@ -31,7 +33,7 @@ their execution in a confined login.
 ```text
 confined GDM / locker → PAM → pam_unix.so or pam_extrausers.so
     → /usr/sbin/{unix_chkpwd,pam_extrausers_chkpwd}  [snap namespace: drop-in]
-    → mediated IPC → unconfined base service → privileged check
+    → mediated IPC → unconfined base service → authorized worker → check
 ```
 
 Bind-mount an **unprivileged** integration executable over each fixed helper
@@ -39,9 +41,10 @@ path in the consuming snap's mount namespace. The host's original helpers
 remain outside that namespace; neither GDM nor the locker gets permission to
 execute them or read shadow files. One drop-in implementation may serve both
 paths if it identifies the requested database from its invoked path. The
-service lives in the base, outside the requesting snap's confinement, and
-performs the privileged check; a confined requester must reach it only
-through a narrowly authorized interface connection.
+service lives in the base for this experiment, outside the requesting snap's
+confinement, and arranges the check in an explicitly chosen execution context;
+a confined requester must reach it only through a narrowly authorized
+interface connection.
 
 The drop-in must preserve the helper-facing protocol: exactly a username and
 `nullok`/`nonull` or `chkexpiry` as arguments; a NUL-terminated password on
@@ -60,10 +63,45 @@ requested account against the caller's role. A locker acting for a user must
 not become an oracle for other accounts. A trusted root GDM worker may need
 to check a selected login account; that broader authority must be deliberate,
 not inferred from an arbitrary username supplied over IPC. Invoking a real
-helper from a root service bypasses its ordinary same-UID check, so blindly
+helper with real UID 0 bypasses its ordinary same-UID check, so blindly
 forwarding requests would grant too much authority. Keep greeter and ordinary
 user-session apps out of the login-worker connection; only the intended
 locker app may receive the narrower self-check capability.
+
+### Pre-login execution context
+
+**Proposed candidate, 2026-12-07; not verified:** after authorizing the caller
+and account, the host service could start a short-lived worker with the target
+account's credentials and invoke the real host helper there. For a non-root
+target, using that account's real UID could preserve the helper's normal
+same-account restriction. It does not authorize the original caller to select
+that account; the service must establish that separately. A narrowly privileged
+host check with explicit account policy remains an alternative.
+
+This worker would not require an existing user manager, user bus or graphical
+session. It must not open a PAM session, start user-controlled services or load
+user configuration, and it must work without access to the user's home. A
+successful helper result is only one result within GDM's PAM stack, not session
+creation or launch authorization. The host must protect the worker and its
+result path from target-user interference; an ordinary user-managed verifier
+is not a trusted authentication authority.
+
+Dropping to the account UID alone may remove the authority needed to read
+shadow. The helper's actual packaged setuid/setgid mechanism, mount flags and
+AppArmor transition must be verified. Inherited `NoNewPrivileges` prevents
+setuid/setgid elevation at exec and cannot be unset by the child. In particular,
+the existing base `desktop-session-lookup.service` at the source revision above
+sets `NoNewPrivileges=true`: its hardening cannot be copied blindly into this
+worker path. See the IPC proposal's
+[platform references](proposal-ipc.md#source-basis-and-inspection-limits).
+Do not resolve that conflict by widening the confined consumer's privileges.
+
+Before choosing this candidate, measure real/effective/saved IDs, groups and
+confinement before and after helper exec; verify database access and result
+integrity. Test pre-login operation with user services absent, inherited
+`NoNewPrivileges`, incorrect target accounts and same-UID process interference.
+Both Unix and extrausers helpers need their own checks. No such execution test
+was performed in this follow-up.
 
 ### Prerequisite: does PAM reach the helper?
 

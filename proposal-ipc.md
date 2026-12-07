@@ -6,7 +6,10 @@
 implemented contract.** The 2026-12-04 discussion favours several Varlink
 sockets alongside a dedicated private D-Bus bus. They would be parallel ways
 to reach narrowly scoped host services, not a universal forwarding daemon.
-Names, paths, methods and interface roles below are illustrative.
+Names, paths, methods and interface roles below are illustrative. The
+2026-12-07 follow-up adds per-operation execution contexts: prefer running
+with the target account's credentials where sufficient, without assuming a
+login session or user service manager already exists. This is also untested.
 
 The proposed common mechanism is a snap-interface-controlled binding between
 a confined app and a privileged provider outside that app's confinement.
@@ -18,7 +21,8 @@ The [PAM helper proposal](proposal-pam-chkpwd-rpc.md) owns the helper contract,
 module-selection prerequisites and PAM-specific tests. Its supporting
 [login research](research-session-login.md#pam-password-helper-contracts-and-selection)
 remains the evidence for `unix_chkpwd` and `pam_extrausers_chkpwd`. This document
-owns the general transport comparison, hybrid binding model and IPC tests.
+owns the general transport comparison, hybrid binding model, execution-context
+choices and IPC tests.
 
 ## Preferred direction: two transports, one binding model
 
@@ -127,6 +131,9 @@ PAM -> pam_unix.so
                                             peer identity + role
                                             account/option checks
                                                    |
+                                            fixed execution policy
+                                            host or target-UID worker
+                                                   |
                                                    v
                                             real host unix_chkpwd
                                             or reviewed check backend
@@ -158,6 +165,9 @@ The drop-in is an adapter, not an authorization boundary: an authorized app
 can implement its own client. Running the real helper as root may bypass its
 ordinary same-UID restriction, so the provider must enforce the account
 restriction before invoking it. Root UID alone does not confer the login role.
+A target-UID worker is an alternative, not a way to avoid that authorization;
+see [execution contexts](#execution-contexts) and the
+[PAM execution candidate](proposal-pam-chkpwd-rpc.md#pre-login-execution-context).
 
 **PAM prerequisite:** a mount replacement only intercepts an actual helper
 execution. The inspected extrausers root-worker path can fail without calling
@@ -276,6 +286,87 @@ protocol and would enlarge the authorization boundary. Likewise, handing out
 connected socket FDs turns them into delegable capabilities and raises identity
 and revocation questions. Neither is needed for the initial design.
 
+## Execution contexts
+
+**Proposed design, 2026-12-07:** transport, caller authorization and execution
+context are separate choices. A host-owned bus or socket need not run as the
+target user for the requested operation to execute with that user's credentials.
+Prefer the least host authority required, not a root implementation by default.
+
+### Account credentials are not a login session
+
+A host supervisor can start a short-lived worker with target-account
+credentials without relying on `systemd --user`, a user bus or
+`/run/user/<uid>`. A system-manager service using `User=` is another candidate;
+`PAMName=` is separate and must not accidentally open a session or recurse
+through authentication for this pre-login task. Neither worker mechanism is
+selected or tested here. The account must be resolvable before starting it.
+
+Setting a UID does not recreate a complete security context. Each operation
+must specify the needed real/effective UID and GID, supplementary groups,
+capabilities, AppArmor/seccomp policy, `NoNewPrivileges`, mount namespace,
+environment and inherited FDs. Session-specific operations may additionally
+need logind/seat identity, keyrings or an authenticated session's resources.
+The host worker deliberately does not inherit all of the consumer's snap
+confinement, which may prevent the very operation being brokered.
+
+### Fixed policy per operation
+
+| Execution class | Example | Benefit | Limit / required check |
+| --- | --- | --- | --- |
+| Host operation | A narrowly authorized system-account change | Retains necessary host privileges. | Largest authority; explicitly authorize caller, target and arguments. |
+| Target-account operation | Candidate password-helper invocation | Can preserve account-relative checks without a login session. | Credential setup is not full session setup; any helper elevation and worker integrity still need review. |
+| Existing-session operation | Access to a particular graphical session's resources | Uses the context and services the operation actually needs. | Requires a verified session; a UID or a running user manager is not enough. |
+
+```text
+private bus OR dedicated Varlink socket
+                  |
+          operation-specific provider
+                  |
+       authorize caller and requested target
+       select the method's fixed execution policy
+                  |
+       +----------+--------------+
+       |                         |
+       v                         v
+host / target-account worker   existing-session provider
+(no user manager required)     (verified session required)
+       |                         |
+bounded operation              session-scoped operation
+       |                         |
+       +----------+--------------+
+                  |
+                 result
+```
+
+The server implementation defines the class; the client cannot select an
+arbitrary command, `runAsUid` or privileged execution mode. A self-account
+operation derives the target from authenticated caller identity; a login
+operation permits a selected account only for an authorized login-worker role.
+Missing session resources must produce a defined failure, not root fallback.
+An existing user manager is not proof of the required graphical session:
+SSH or lingering may keep it alive. See
+[per-user versus graphical-session research](research-session-services-model.md#per-user-runtime-versus-individual-graphical-sessions).
+
+For pre-login authentication, keep the endpoint, implementation and result path
+host-controlled. Starting a worker under an unauthenticated target UID must
+not authenticate that account, open its login session, launch user-controlled
+services or load user-controlled configuration. Do not require its home to be
+available. An ordinary user-managed service cannot be the trusted authority
+that tells GDM the same user authenticated. A host-managed target-UID worker
+also needs protection against same-UID process interference, including ptrace;
+UID selection alone does not make its result trustworthy.
+
+For real session operations, a per-user or per-session provider can be
+appropriate. If a host provider delegates to a separate service, that service
+sees the provider as its IPC peer: original caller authority must be preserved
+through an explicit trusted contract, not inferred from a forwarded UID.
+Spawning a bounded worker is not a proposal for a generic transport bridge.
+
+The hybrid can therefore mix execution models as well as transports. The
+[PAM proposal](proposal-pam-chkpwd-rpc.md#pre-login-execution-context) owns the
+`unix_chkpwd` real-UID/helper-elevation candidate and its specific tests.
+
 ## Shared security and lifecycle requirements
 
 - A connected interface authorizes a capability, not every argument. For
@@ -327,6 +418,10 @@ Before implementation, decide:
 5. Disconnect semantics, non-snap caller policy, resource limits and secret
    handling. No universal registry, proxy or runtime policy DSL is required
    to test the first binding.
+6. Each operation's execution class, target-identity source, exact credentials
+   and hardening, pre-login availability, worker integrity and whether an
+   established session is required. Do not select these by probing whether
+   a user manager happens to be running.
 
 ## Validation before selection
 
@@ -350,6 +445,13 @@ Before implementation, decide:
 6. Boot through greeter and locker use, then refresh/rollback client, provider
    and snapd independently. Verify namespace paths, service ordering and the
    chosen packaging arrangement against the stock-base goal.
+7. Exercise pre-login requests with no user manager, user bus, runtime directory
+   or available home. Verify the worker's actual credentials and confinement,
+   and that neither success nor failure opens a session or starts user services.
+   Test caller-selected execution-mode rejection and same-UID interference.
+8. For session-bound operations, test absent, wrong and multiple sessions for
+   one UID, including an SSH/linger-only user manager. Verify target/session
+   binding, provider identity and absence of privileged fallback.
 
 No private-bus deployment, Varlink provider, security-boundary test or PAM VM
 trace was performed for this proposal.
@@ -357,8 +459,11 @@ trace was performed for this proposal.
 ## Source basis and inspection limits
 
 Read-only source and documentation inspection on **2026-12-04**; no new VM
-findings are asserted here. The following are precedents and constraints,
-not evidence that the proposed hybrid is implemented:
+findings are asserted here. The **2026-12-07** execution-context follow-up
+re-read existing research and the base service unit at the revision below,
+and consulted the platform documentation listed last. It adds no runtime
+verification. The following are precedents and constraints, not evidence that
+the proposed hybrid is implemented:
 
 - Snapd experimental worktree `../snapd-work-desktop`, origin
   `bboozzoo/snapd` (upstream `snapcore/snapd`), branch
@@ -375,8 +480,11 @@ not evidence that the proposed hybrid is implemented:
   security label through `GetConnectionCredentials`;
   `variants/desktop/static/usr/share/dbus-1/system.d/io.snapcraft.DesktopSessionLookup.conf`
   controls ownership and routing. Its authentication path rejects UID 0, so
-  it cannot be reused unchanged for root GDM workers. Existing experiment
-  results and limits belong to [login research](research-session-login.md).
+  it cannot be reused unchanged for root GDM workers. The accompanying
+  `variants/desktop/static/usr/lib/systemd/system/desktop-session-lookup.service`
+  sets `User=root` and `NoNewPrivileges=true`; these are not an already-validated
+  password-helper worker configuration. Existing experiment results and limits
+  belong to [login research](research-session-login.md).
 - `GNOME/at-spi2-core`, branch `main`,
   `0a784ebd176cab8156a73770de41f76afe5ef2ea`,
   [`bus/accessibility.conf.in`](https://github.com/GNOME/at-spi2-core/blob/0a784ebd176cab8156a73770de41f76afe5ef2ea/bus/accessibility.conf.in):
@@ -393,3 +501,11 @@ not evidence that the proposed hybrid is implemented:
   displayed version 0.1: direct connections, socket activation, peer
   authentication, FD passing and protocol evolution. These web documents were
   read on the inspection date and are not pinned package-version guarantees.
+- Platform documentation read on **2026-12-07**:
+  [systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)
+  documents system-manager `User=`/`Group=`, supplementary groups and the
+  separate `PAMName=` session setup; the kernel's
+  [No New Privileges Flag](https://docs.kernel.org/userspace-api/no_new_privs.html)
+  documents inheritance across fork/exec and suppression of setuid/setgid
+  elevation. These establish platform mechanisms, not their suitability for
+  the installed Core PAM helpers or a complete pre-login worker design.
