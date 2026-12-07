@@ -10,6 +10,14 @@ implementation or store declaration is specified here. The proposal
 assumes stock `core26` as the boot base and strictly confined login-manager
 apps, not classic confinement or a host daemon merely executing snap content.
 
+**2026-12-07 alternative:** [host-owned PAM stacks](proposal-pam-stack-coredesktop.md)
+move PAM execution and potentially the launch context into an independent
+host worker, retaining a confined GDM controller/proxy. That document owns
+the new alternative and its GDM integration choices. Models A/B below still
+place PAM in the confined worker; model B's trust in the login provider's
+PAM result is not the new host-held authentication/launch contract. Neither
+model nor the new alternative is selected or superseded by implementation.
+
 This document owns login authority, the two confined-leader execution models,
 the launch/lifetime contract and validation. The
 [high-level flow](proposal-login-high-level.md) owns the overview diagrams;

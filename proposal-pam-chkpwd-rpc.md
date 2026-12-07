@@ -13,6 +13,12 @@ Its hybrid approach is preferred for exploration, but neither this PAM binding,
 its transport nor the target-account worker discussed below has been selected
 or tested.
 
+The [full-stack PAM proposal](proposal-pam-stack-coredesktop.md) records the
+2026-12-07 alternative: a dedicated forwarding module and a persistent host
+PAM worker, with explicit session-launch integration. It avoids relying on the
+helper fallback but adds session ownership and lifecycle work. This narrower
+helper-check design remains an alternative, not a superseded implementation.
+
 The 2026-12-04 review was read-only. Source references: `linux-pam/linux-pam`,
 tag `v1.7.4`, `a9eba8dc365abcf52e747240a67c280cf7050bfd`,
 `modules/pam_unix/{pam_unix_auth.c,support.c,pam_unix_acct.c,unix_chkpwd.c,passverify.c}`;

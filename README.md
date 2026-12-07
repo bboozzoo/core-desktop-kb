@@ -43,6 +43,7 @@ available feature.
 | [proposal-base-integration.md](proposal-base-integration.md) | Host registration and composition without OverlayFS, interface alternatives, per-file session publication, helper packaging, account/state ownership and boot/refresh/rollback requirements. |
 | [proposal-accounts-thin-service.md](proposal-accounts-thin-service.md) | Thin standalone `org.freedesktop.Accounts` service in the core26 base: GDM-first API scope, D-Bus activation wiring, snapd client mediation, phasing. |
 | [proposal-pam-chkpwd-rpc.md](proposal-pam-chkpwd-rpc.md) | Candidate confined PAM helper-path drop-ins forwarding Unix and extrausers password checks to an unconfined base service; helper contracts, authority limits and prerequisites. |
+| [proposal-pam-stack-coredesktop.md](proposal-pam-stack-coredesktop.md) | Full host-owned PAM transactions through a confined adapter: SSSD alternatives, persistence, wallet/session state, PAM policy drafts, launch-context and GDM integration options, complexity and validation. |
 | [proposal-ipc.md](proposal-ipc.md) | Preferred but untested hybrid of dedicated Varlink sockets and a private, policy-mediated D-Bus bus; binding model, flow diagrams, alternatives, host/target-account/session execution contexts, authorization and lifecycle checks. |
 
 ## Topic shortcuts
@@ -55,6 +56,10 @@ available feature.
 - **PAM password helpers and brokered checks:**
   [helper contracts and selection](research-session-login.md#pam-password-helper-contracts-and-selection),
   [drop-in/IPC proposal](proposal-pam-chkpwd-rpc.md).
+- **Full host PAM and session launch:**
+  [source findings](research-session-login.md#host-pam-forwarding-and-session-state),
+  [persistent-stack proposal and policy drafts](proposal-pam-stack-coredesktop.md),
+  [GDM integration alternatives](proposal-pam-stack-coredesktop.md#tying-host-launch-to-confined-gdm).
 - **IPC for privileged host operations:**
   [hybrid transport proposal and alternatives](proposal-ipc.md), using
   [PAM helper replacement](proposal-pam-chkpwd-rpc.md) as an example.

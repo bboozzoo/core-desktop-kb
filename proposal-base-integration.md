@@ -15,7 +15,11 @@ is **how an authorized provider registers files with host consumers that
 expect conventional filesystem paths**, with coherent boot, refresh and
 rollback behavior. PAM is the concrete example: without changing PAM's
 lookup behavior, GDM's worker needs its service policy at
-`/etc/pam.d/gdm-*`, alongside the base's common policy.
+`/etc/pam.d/gdm-*`. With native in-worker PAM this sits alongside the base's
+common policy. The [full-stack forwarding alternative](proposal-pam-stack-coredesktop.md#draft-pam-filesystem-views)
+instead gives confined GDM an adapter-only view and a host worker the real
+stack, potentially through `pam_start_confdir()`. It reduces client-side
+composition but does not resolve provider packaging, trust or refresh.
 
 Here, “extending the base” means extending the **booted host's filesystem
 view**. It does not mean modifying the base squashfs, or automatically

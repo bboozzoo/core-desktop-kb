@@ -162,6 +162,103 @@ helper paths, package build options and shadow-read failures were **not
 traced**. See the [brokered-check proposal](proposal-pam-chkpwd-rpc.md)
 for a candidate IPC/drop-in design, not an observed facility.
 
+### Host PAM forwarding and session state
+
+**Read-only source/API review, 2026-12-07; not a VM observation.** This
+follow-up examined SSSD reuse, wallet state and the consequences of moving
+PAM into a separate process. No packaged Ubuntu build was matched to these
+upstream revisions, and no authentication, socket authorization or session
+launch was exercised. The candidate design and acceptance tests live in
+[the full-stack PAM proposal](proposal-pam-stack-coredesktop.md).
+
+| Reference | Repository, branch/tag and commit | Inspected paths |
+| --- | --- | --- |
+| SSSD | `SSSD/sssd`, `master`, `c7060a512cf25964bb217aad27fb80f83ceed76c` | `src/providers/proxy/{proxy_auth,proxy_child}.c` |
+| GNOME Keyring | `GNOME/gnome-keyring`, `main`, `45834efc60c21573e7c913d5f25192e5a45ac714` | `pam/gkr-pam-module.c` |
+| KWallet PAM | `KDE/kwallet-pam`, `master`, `6013e535c8524a88aef1358bbfe37037c5bf53f7` | `pam_kwallet.c` |
+| systemd | `systemd/systemd`, `v258`, `781d9d0789379d1ea1f2ecefb804d41e9c8b6c38` | `src/login/pam_systemd.c` |
+| GDM | `GNOME/gdm`, `50.0`, `7aa5c1a3d73b51b9ccf89c51d33bfa53cc57d52e` | `daemon/gdm-session-worker.c`, `daemon/gdm-wayland-session.c`, `daemon/gdm-manager.c` |
+| Base | `canonical/core-base-desktop`, local `bboozzoo/desktop-login-experiment`, `83652232e72d49d6722bf5a16a8dfdf42c22f84f` | `static/etc/pam.d/common-{auth,account,password,session}`, `session-broker/cmd/desktop-session-lookup/launch.go` |
+| Snapd | local `snapd-work-desktop` (origin `bboozzoo/snapd`), `bboozzoo/desktop-login-experiment`, `4c855acc0bab0a5f78822b6687f4ff29823901f6` | `sandbox/cgroup/tracking.go`, `cmd/snapd/cli/cmd_run.go` |
+
+API documentation consulted on the same date:
+[`pam_set_data(3)`](https://man7.org/linux/man-pages/man3/pam_set_data.3.html),
+[`pam_setcred(3)`](https://man7.org/linux/man-pages/man3/pam_setcred.3.html),
+[`pam_start_confdir(3)`](https://man7.org/linux/man-pages/man3/pam_start_confdir.3.html),
+[`pam_chauthtok(3)`](https://man7.org/linux/man-pages/man3/pam_chauthtok.3.html),
+[`pam_sm_chauthtok(3)`](https://man7.org/linux/man-pages/man3/pam_sm_chauthtok.3.html),
+[`pam_sss(8)`](https://man.archlinux.org/man/pam_sss.8.en) and
+[`sssd.conf(5)`](https://man.archlinux.org/man/sssd.conf.5.en).
+These are mutable manual-page references, not a snapshot or a verified match
+to Core's installed libraries.
+
+**SSSD proxy behavior:**
+[`proxy_auth.c`](https://github.com/SSSD/sssd/blob/c7060a512cf25964bb217aad27fb80f83ceed76c/src/providers/proxy/proxy_auth.c)
+dispatches authentication, account and password-change requests to a child,
+but returns success for setcred/open-session/close-session without invoking
+the target stack. In
+[`proxy_child.c`](https://github.com/SSSD/sssd/blob/c7060a512cf25964bb217aad27fb80f83ceed76c/src/providers/proxy/proxy_child.c),
+`call_pam_stack()` starts and ends a PAM handle per request. Its normal
+conversation answers echo-off prompts with the supplied password and rejects
+other styles; password changes use a separate constrained conversation. This
+is not a persistent, general interactive PAM relay. It does not describe the
+capabilities of SSSD's native Kerberos or other backends.
+
+The SSSD manuals document a proxy PAM target for authentication, account and
+password changes; `access_provider` defaults to `permit`. `pam_sss` offers
+`forward_pass` for subsequent local modules. Documented trusted-caller controls
+are UID/domain based, with UID 0 always admitted to the PAM responder; they
+are not evidence of snap-label or self-account enforcement. Core extrausers
+identity integration and the complete effective socket policy were not tested.
+
+**Wallet state:** GNOME Keyring's
+[`gkr-pam-module.c`](https://github.com/GNOME/gnome-keyring/blob/45834efc60c21573e7c913d5f25192e5a45ac714/pam/gkr-pam-module.c)
+reads `PAM_AUTHTOK` during auth. If unlock needs a daemon and auth does not
+request auto-start, it stores `gkr_system_authtok` with a cleanup callback.
+Session opening retrieves it, can start/unlock the daemon and clears it.
+KWallet's
+[`pam_kwallet.c`](https://github.com/KDE/kwallet-pam/blob/6013e535c8524a88aef1358bbfe37037c5bf53f7/pam_kwallet.c)
+also saves the password during auth and retrieves it during session opening
+to derive unlock material and start its daemon with a pipe/socket handoff.
+Both modules' setcred functions return success without credential work.
+**Inference:** putting those deferred-unlock paths entirely behind the
+inspected SSSD proxy loses their auth-to-session continuity and session hook;
+it does not destroy wallet contents. Keeping the modules in the local handle
+alongside `pam_sss` is a different arrangement, not a verified confined setup.
+
+**PAM state versus process state:** `pam_set_data()` associates private data
+and a cleanup callback with a handle; callbacks run on replacement or
+`pam_end()`, with flags including `PAM_DATA_SILENT` relevant to forked cleanup.
+`pam_setcred()` concerns module-specific credentials, not automatic ordinary
+UID/GID/default-group setup. The module password API has preliminary/update
+callbacks while the application API performs the complete password change.
+`pam_start_confdir()` permits a separate service-policy directory.
+
+In systemd's
+[`pam_systemd.c`](https://github.com/systemd/systemd/blob/781d9d0789379d1ea1f2ecefb804d41e9c8b6c38/src/login/pam_systemd.c),
+the D-Bus session-creation path uses the calling process's pidfd, or the
+caller-relative PID form. The module retains session-related data/environment
+for cleanup. **Inference:** merely copying the returned session ID to another
+process does not reproduce registration or inherited process state.
+
+**GDM and launch association:** the worker's PAM-before-fork/credential and
+child-watch behavior is described [below](#credential-transition-and-confinement).
+The rechecked `gdm-wayland-session.c` sends `RegisterSession` to GDM, and
+`gdm-manager.c` resolves the sender's display session using its PID/UID through
+`get_display_and_details_for_bus_sender()`. An environment ID alone is not the
+registration contract. No proxy-side registration, same-UID concurrent-session
+selection or terminal handoff was tested.
+
+**Local experiment limits:** Base's common-session contains `pam_umask`,
+`pam_unix` and optional `pam_systemd`; its common-auth/password also include
+lockout/quality policy. The experiment's `systemdRunCommand()` starts a new
+system service as a UID with a small environment and no PAM/client FDs, not a
+child inheriting a live PAM worker's context. Snapd's tracking code can move
+an app into a snap-named transient scope. **Inference:** a new host worker's
+initial cgroup inheritance alone cannot establish the final snap process's
+logind association or full cleanup behavior. The earlier detached-scope test
+limits remain; no new process/cgroup or device-policy test was performed.
+
 ## Observed Ubuntu Core VM
 
 **Authentication and session registration:** A root GDM worker from
@@ -1049,4 +1146,7 @@ registration and authenticated session-launch authority remain distinct;
 none is established merely by putting payload in a runtime snap.
 The [IPC proposal](proposal-ipc.md) compares privileged-service transports
 and describes a preferred, untested hybrid; the
-[PAM helper proposal](proposal-pam-chkpwd-rpc.md) owns its authentication use case.
+[PAM helper proposal](proposal-pam-chkpwd-rpc.md) owns the helper-check use case.
+The [full-stack PAM proposal](proposal-pam-stack-coredesktop.md) covers a separate
+host-owned transaction and launch context, SSSD alternatives, policy drafts and
+GDM integration options; it is not evidence of implemented support.

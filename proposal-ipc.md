@@ -18,8 +18,12 @@ files, or provide a generic privileged `Exec(path, argv)` operation. It need
 not replace existing desktop IPC or established system-bus APIs.
 
 The [PAM helper proposal](proposal-pam-chkpwd-rpc.md) owns the helper contract,
-module-selection prerequisites and PAM-specific tests. Its supporting
-[login research](research-session-login.md#pam-password-helper-contracts-and-selection)
+module-selection prerequisites and helper-specific tests. The separate
+[full-stack PAM proposal](proposal-pam-stack-coredesktop.md) owns persistent
+host transactions, policy drafts and their launch-context/GDM integration.
+It adds stateful conversations and session lifetime requirements without
+selecting a transport or replacing this document's binding model. The
+[helper-contract research](research-session-login.md#pam-password-helper-contracts-and-selection)
 remains the evidence for `unix_chkpwd` and `pam_extrausers_chkpwd`. This document
 owns the general transport comparison, hybrid binding model, execution-context
 choices and IPC tests.

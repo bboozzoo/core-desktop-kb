@@ -9,6 +9,11 @@ The earlier [leader-inside-login-manager model](proposal-login-manager.md#model-
 and the [host-managed login-provider alternative](proposal-base-integration.md#login-provider-packaging-alternatives)
 remain alternatives.
 
+The later [host-owned PAM stack proposal](proposal-pam-stack-coredesktop.md)
+adds a different authentication/launch-context boundary. The diagrams below
+still describe confined-worker PAM and a separate launch broker, not that
+new persistent-host-worker alternative; no architecture has been selected.
+
 This document owns the overview diagrams, not a separate API or design.
 `login-manager`, `session-manager` and `desktop-session` are provisional
 interface names. The diagrams assume stock `core26`, a confined GDM and a
