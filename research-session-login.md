@@ -174,6 +174,9 @@ launch was exercised. The candidate design and acceptance tests live in
 | Reference | Repository, branch/tag and commit | Inspected paths |
 | --- | --- | --- |
 | SSSD | `SSSD/sssd`, `master`, `c7060a512cf25964bb217aad27fb80f83ceed76c` | `src/providers/proxy/{proxy_auth,proxy_child}.c` |
+| Linux-PAM | `linux-pam/linux-pam`, `v1.7.4`, `a9eba8dc365abcf52e747240a67c280cf7050bfd` | `libpam/pam_item.c` |
+| GNOME runtime | `canonical/gnome-desktop-runtime`, `bboozzoo/desktop-login-experiment`, `567d8c32108ebc76ec46255b5e2ddab0f9db059d` | `snap/snapcraft.yaml` |
+| Session snap | `canonical/ubuntu-desktop-session-snap`, local `bboozzoo/desktop-login-experiment`, `2697819d8c35678b5b1d9494c99b24f36d218f63` | `snap/snapcraft.yaml` |
 | GNOME Keyring | `GNOME/gnome-keyring`, `main`, `45834efc60c21573e7c913d5f25192e5a45ac714` | `pam/gkr-pam-module.c` |
 | KWallet PAM | `KDE/kwallet-pam`, `master`, `6013e535c8524a88aef1358bbfe37037c5bf53f7` | `pam_kwallet.c` |
 | systemd | `systemd/systemd`, `v258`, `781d9d0789379d1ea1f2ecefb804d41e9c8b6c38` | `src/login/pam_systemd.c` |
@@ -258,6 +261,32 @@ an app into a snap-named transient scope. **Inference:** a new host worker's
 initial cgroup inheritance alone cannot establish the final snap process's
 logind association or full cleanup behavior. The earlier detached-scope test
 limits remain; no new process/cgroup or device-policy test was performed.
+
+#### Snap-local keyring packaging and token access
+
+**Same-date read-only follow-up, 2026-12-07:** the runtime's snapcraft file at
+`567d8c3` stages `gdm3`, `libpam-gnome-keyring` and `gnome-keyring`, with per-file
+layouts for GDM policies and `pam_gnome_keyring.so`. Its declared apps are GDM
+and a session leader, not a separate keyring app. The session snap at `2697819`
+declares `gnome-keyring-daemon`, with `dbus-freedesktop-secrets`,
+`dbus-gnome-keyring` and `dbus-freedesktop-impl-portal-secret` slots. These are
+source packaging facts, not observations of a running daemon or effective
+socket policy. Full repository/branch revisions are in the table above.
+
+GNOME Keyring's inspected module reads the token from its own handle, stores
+it locally when deferring unlock and uses the PAM environment during daemon
+startup. Linux-PAM's
+[`libpam/pam_item.c`](https://github.com/linux-pam/linux-pam/blob/a9eba8dc365abcf52e747240a67c280cf7050bfd/libpam/pam_item.c)
+restricts `pam_get_item()` access to `PAM_AUTHTOK` and `PAM_OLDAUTHTOK` to module
+context; an application call returns `PAM_BAD_ITEM`. **Inference:** merely
+relaying a remote conversation does not establish the local token consumed
+by the keyring module, and environment produced on a local handle does not
+automatically reach a host-owned launcher.
+
+No direct-PAM-started daemon label, compiled-in daemon path in the packaged
+build, control-socket sharing, token handoff, keyring unlock or password change
+was tested. The [snap-local hooks proposal](proposal-pam-stack-coredesktop.md#snap-local-gnome-keyring-hooks-with-host-core-pam)
+records a possible integration method, not implemented support.
 
 ## Observed Ubuntu Core VM
 

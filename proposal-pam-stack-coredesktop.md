@@ -162,8 +162,11 @@ rules must be tested, not inferred from protocol support alone.
 
 Synchronize only supported PAM items/environment: resolved username, validated
 seat/VT/display context and selected outputs needed by GDM/the bootstrap.
-Arbitrary module data stays on the host handle. Do not export authentication
-tokens merely to make the client resemble the host stack.
+Host modules' private data stays on the host handle. Do not export
+authentication tokens merely to make the client resemble the host stack.
+The [snap-local keyring variant](#snap-local-gnome-keyring-hooks-with-host-core-pam)
+adds a deliberate local password-token contract for a local consumer, not
+arbitrary host-state export.
 
 ### Password-change phase mapping
 
@@ -237,7 +240,7 @@ swap the authenticated account before launch.
 
 | State | Proposed owner / propagation |
 | --- | --- |
-| PAM handle, module-private data and cleanup callbacks | Host worker for the entire login; never copied as opaque structures to GDM. |
+| Host PAM handle, module-private data and cleanup callbacks | Host worker for the entire login; never copied as opaque structures to GDM. Optional snap-local hooks retain their own data on the separate local handle. |
 | UID/GID and supplementary groups | Host resolves and establishes them for the launcher; ordinary identity changes are application duties, not automatically performed by `pam_setcred()`. |
 | PAM-specific credentials | Established and cleaned up by supported modules; process/resource inheritance and accessibility need validation. |
 | Umask, limits, audit identity and kernel session keyring | Established in the host launch context, inherited where appropriate and checked after snap entry. |
@@ -259,11 +262,14 @@ its daemon with derived unlock material during session opening. Their setcred
 functions are no-ops. This is auth-to-session state, not a reason to equate
 `pam_setcred()` with wallet unlock.
 
-The host handle preserves that state, but wallet daemon availability, startup
-confinement, socket paths, environment and access from the desktop still need
-integration. An approved PAM module spawning a daemon unconfined must not
-silently substitute for the intended confined desktop service. Losing auto-
-unlock does not destroy stored wallets; later manual unlocking may still work.
+When the wallet module runs in the host stack, the host handle preserves that
+state. The [snap-local keyring variant](#snap-local-gnome-keyring-hooks-with-host-core-pam)
+instead retains it on GDM's local PAM handle, without host keyring policy.
+In either case, daemon availability, startup confinement, socket paths,
+environment and access from the desktop still need integration. An approved
+PAM module spawning a daemon unconfined must not silently substitute for the
+intended confined desktop service. Losing automatic unlock does not destroy
+stored wallets; later manual unlocking may still work.
 Password-change synchronization is a separate check, and passwordless login
 cannot be assumed to supply a wallet decryption secret.
 
@@ -427,7 +433,9 @@ session    requisite    pam_coredesktop.so
 
 The auth entry also supplies `pam_sm_setcred()`; there is no separate setcred
 configuration type. No local verifier/session fallback or wallet module is
-present in this full-host variant.
+present in this full-host variant. The
+[snap-local keyring variant](#snap-local-gnome-keyring-hooks-with-host-core-pam)
+below extends this view without moving the core session stack back into GDM.
 
 Read-only `/etc/pam.d/other`:
 
@@ -461,7 +469,9 @@ base entries/includes, or use `pam_start_confdir()` with a private directory.
 Neither requires replacing SSH/console policy globally. The backend view
 must not include `pam_coredesktop` recursively.
 
-Illustrative `/etc/pam.d/coredesktop-password` in that view:
+Illustrative `/etc/pam.d/coredesktop-password` in that view, **with host-side
+keyring hooks**. The [snap-local alternative](#snap-local-gnome-keyring-hooks-with-host-core-pam)
+omits all three keyring entries here; do not combine both arrangements:
 
 ```pam
 #%PAM-1.0
@@ -512,6 +522,118 @@ Design choices and limits:
   because a client snap mounts a forwarding policy.
 - Rebuild policy composition for selected base/provider revisions and define
   refresh/rollback behavior. A one-time copy must not hide future base fixes.
+
+### Snap-local GNOME Keyring hooks with host core PAM
+
+**Possible integration method, discussed 2026-12-07; not selected or tested.**
+Keep core authentication, account checks, credentials and session setup in the
+host worker, but load `pam_gnome_keyring.so` only in confined GDM's mount
+namespace. This differs from the authentication-only split: the host can still
+own the core PAM session and real desktop launch context.
+
+```text
+confined GDM / local PAM handle                 host PAM handle
+    |
+    pam_coredesktop --------------------------> core authentication/account
+    |                                           credentials/session setup
+    pam_gnome_keyring
+    |
+    local password state -> permitted keyring daemon control
+```
+
+Both handles persist. The local module's saved password stays on the local
+handle through auth/session callbacks; no opaque host PAM data is transferred.
+Source and packaging evidence is recorded in
+[login research](research-session-login.md#snap-local-keyring-packaging-and-token-access).
+
+Illustrative replacement for the confined `/etc/pam.d/gdm-password`:
+
+```pam
+#%PAM-1.0
+
+auth       requisite    pam_coredesktop.so forward_pass
+auth       optional     pam_gnome_keyring.so
+
+account    requisite    pam_coredesktop.so
+
+password   requisite    pam_coredesktop.so
+
+session    requisite    pam_coredesktop.so
+session    optional     pam_gnome_keyring.so auto_start
+```
+
+`forward_pass` is a **proposed pam_coredesktop option**, not implemented support.
+The host view omits its keyring auth/password/session entries. The local
+`other` deny policy and separate greeter/unlock/autologin roles remain unchanged.
+This is not a complete GDM configuration or a local fallback for host failure.
+
+**Token and ordering contract:**
+
+- Host authentication must succeed before the local keyring auth hook runs.
+  For a supported password-login flow, the adapter deliberately makes the
+  login password available as local `PAM_AUTHTOK`, with a consistent resolved
+  username. Relaying conversation messages alone does not populate that item.
+- The implementation must identify the actual login password, not treat the
+  last echo-off answer as one: it could be an OTP or smartcard PIN. A defined
+  client-side password path is a candidate. Host-token export needs separate
+  integration because an ordinary host PAM application cannot read
+  `PAM_AUTHTOK` through the module-only API. Passwordless login supplies no
+  automatic decryption secret.
+- Local `pam_gnome_keyring` can retain its own copy until session opening.
+  Bound its lifetime and clear adapter copies after use; do not retain secrets
+  for the whole desktop lifetime or log them.
+- The host session hook completes first. Before the local keyring session
+  hook, the adapter supplies only the validated user/runtime context needed
+  in the snap namespace. Failure of a required host step prevents continuation.
+
+**Environment and launch handoff:** agree the user's home, runtime directory,
+control-socket location and namespace mappings. Verify the module's compiled-in
+daemon path and dependencies; staging a binary does not map its absolute path.
+Host and snap-private runtime paths must not be assumed interchangeable.
+
+If local startup sets `GNOME_KEYRING_CONTROL` or another required PAM environment
+value, the host launcher does not inherit it. Either use an agreed socket path
+visible to the desktop or publish selected, validated outputs before desktop
+launch through the session-setup handoff. Do not copy the entire local PAM or
+snap environment into the privileged host worker.
+
+**Daemon ownership alternatives:**
+
+1. **Direct PAM startup**, as shown with `auto_start`. Shipping GDM, the module
+   and daemon together simplifies visibility but does not grant permission.
+   The daemon normally inherits GDM's app confinement on direct exec; declaring
+   a separate keyring app, even in the same snap, does not select that profile.
+   Review user-credential operations, storage, socket/D-Bus access, lifetime and
+   refresh tracking, and the risk of a long-lived daemon retaining GDM's
+   privileged app permissions.
+2. **Independently started keyring app**, a candidate to investigate before
+   widening GDM's daemon permissions. Arrange daemon readiness and permit the
+   local PAM module to reach its control socket. Omit `auto_start` from the
+   local session entry. Readiness must precede that hook, not depend on a
+   bootstrap launched only after `pam_open_session()` returns. Missing-daemon
+   behavior must be bounded; optional unlock failure can lead to a later prompt.
+
+Co-packaging is neither required nor sufficient. A different snap may provide
+an independently running daemon through a shared, mediated control socket;
+the module itself must still be ABI-compatible and visible in GDM's namespace.
+The inspected runtime stages GDM, the PAM module and keyring payload, while the
+session snap already declares a keyring app with Secret Service/keyring D-Bus
+slots. Choose one daemon owner instead of starting competing instances. Neither
+existing packaging nor same-snap membership proves this startup/unlock path.
+
+**Password changes remain a separate limitation.** The sketch intentionally
+has no local `password ... pam_gnome_keyring.so use_authtok` hook. Adding it
+requires extending the adapter's single-local-module phase mapping and making
+the correct old/new tokens available only with the required success ordering.
+Until then, an account password change may leave the wallet using its previous
+password. Do not claim synchronization or expired-password parity.
+
+Additional validation for this variant: confirm host policy has no keyring
+hooks; verify local token availability/clearing and correct username; test
+rejected authentication/account/session steps, missing daemon, wrong socket
+mapping and passwordless flows; record the actual daemon UID/profile and D-Bus
+owner; verify desktop access, environment publication, logout/refresh and no
+duplicate daemon; test password changes before enabling a synchronization hook.
 
 ## Complexity and open decisions
 
