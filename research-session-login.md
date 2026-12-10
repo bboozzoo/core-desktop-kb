@@ -162,6 +162,61 @@ helper paths, package build options and shadow-read failures were **not
 traced**. See the [brokered-check proposal](proposal-pam-chkpwd-rpc.md)
 for a candidate IPC/drop-in design, not an observed facility.
 
+### GNOME Shell lock/unlock and PAM write boundaries
+
+**Read-only source/policy review, 2026-12-10; not a VM unlock trace.**
+`GNOME/gnome-shell`, tag `50.0`,
+`aecaec6ad79e5f77e19d590d746d0f4c06825420`,
+[`js/ui/screenShield.js`](https://github.com/GNOME/gnome-shell/blob/aecaec6ad79e5f77e19d590d746d0f4c06825420/js/ui/screenShield.js),
+[`js/ui/unlockDialog.js`](https://github.com/GNOME/gnome-shell/blob/aecaec6ad79e5f77e19d590d746d0f4c06825420/js/ui/unlockDialog.js),
+[`js/gdm/authPrompt.js`](https://github.com/GNOME/gnome-shell/blob/aecaec6ad79e5f77e19d590d746d0f4c06825420/js/gdm/authPrompt.js)
+and [`js/gdm/util.js`](https://github.com/GNOME/gnome-shell/blob/aecaec6ad79e5f77e19d590d746d0f4c06825420/js/gdm/util.js);
+`GNOME/gdm`, tag `50.0`, `7aa5c1a3d73b51b9ccf89c51d33bfa53cc57d52e`,
+[`daemon/gdm-session.c`](https://github.com/GNOME/gdm/blob/7aa5c1a3d73b51b9ccf89c51d33bfa53cc57d52e/daemon/gdm-session.c),
+[`daemon/gdm-session-worker.c`](https://github.com/GNOME/gdm/blob/7aa5c1a3d73b51b9ccf89c51d33bfa53cc57d52e/daemon/gdm-session-worker.c)
+and [`daemon/gdm-manager.c`](https://github.com/GNOME/gdm/blob/7aa5c1a3d73b51b9ccf89c51d33bfa53cc57d52e/daemon/gdm-manager.c).
+The inspected GNOME Shell source was not matched to the installed session
+snap; GDM's tagged source was not matched to its packaged binary.
+
+GNOME Shell's shield makes the screen modal and sets logind's locked hint;
+its unlock dialog uses `AuthPromptMode.UNLOCK_ONLY` and asks GDM for an
+`OpenReauthenticationChannel` for the logged-in user. Shell does **not**
+call PAM itself. GDM creates a separate reauthentication conversation,
+using either the existing login worker or a temporary reauth channel if the
+session is frozen. On a successful path the worker calls `pam_start()`,
+`pam_authenticate()`, `pam_acct_mgmt()` and `pam_setcred()` with
+`PAM_REINITIALIZE_CRED`; it can call
+`pam_chauthtok()` if an account check requires a new token. GDM's reauth
+branch reports verification complete **instead of** invoking
+`pam_open_session()`; worker cleanup calls `pam_end()` but not
+`pam_close_session()` because this transaction never opened a session. The
+original login's PAM/logind session remains. GDM then requests logind to
+unlock that existing session. These are source paths, not evidence that an
+Ubuntu Core screen was successfully unlocked.
+
+For **ordinary verification** the Unix/extrausers modules need the password
+record or a trusted checker with access to it, not writable shadow files.
+For **password changes**, the selected password module needs a privileged
+writer for its database; the `*chkpwd` helpers do not implement this. Local
+`canonical/core-base-desktop`, branch `bboozzoo/desktop-login-experiment`,
+`83652232e72d49d6722bf5a16a8dfdf42c22f84f`,
+`static/etc/pam.d/common-password` selects `pam_extrausers.so` or
+`pam_unix.so`; their target records are in `/var/lib/extrausers/shadow`
+and `/etc/shadow`, respectively. The earlier VM's `/etc/shadow` was
+read-only; this review did not test a password change through GDM.
+
+Other state is separate from shadow: this base's `static/etc/pam.d/common-auth`
+includes `pam_faillock` `preauth`/`authfail`/`authsucc`, conditionally skipped
+by `static/usr/lib/core/lockout-not-enabled.sh` unless
+`/etc/writable/account-locked.enable` exists. When enabled, the module can
+write/clear failure records, normally under `/var/run/faillock`, not shadow
+([`pam_faillock(8)`](https://man7.org/linux/man-pages/man8/pam_faillock.8.html),
+[`faillock.conf(5)`](https://man7.org/linux/man-pages/man5/faillock.conf.5.html),
+mutable manuals consulted 2026-12-10). Login session hooks such as
+`pam_systemd` and GNOME Keyring have their own integration/state needs;
+reauthentication does not rerun the PAM **session** stack. No complete
+installed-policy write inventory or AppArmor/mount-namespace test was done.
+
 ### Host PAM forwarding and session state
 
 **Read-only source/API review, 2026-12-07; not a VM observation.** This

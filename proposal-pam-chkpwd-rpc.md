@@ -18,6 +18,9 @@ The [full-stack PAM proposal](proposal-pam-stack-coredesktop.md) records the
 PAM worker, with explicit session-launch integration. It avoids relying on the
 helper fallback but adds session ownership and lifecycle work. This narrower
 helper-check design remains an alternative, not a superseded implementation.
+[GNOME Shell unlock](research-session-login.md#gnome-shell-lockunlock-and-pam-write-boundaries)
+is a separate GDM reauthentication transaction, not a fresh PAM session;
+GNOME Shell does not directly invoke these PAM helpers.
 
 The 2026-12-04 review was read-only. Source references: `linux-pam/linux-pam`,
 tag `v1.7.4`, `a9eba8dc365abcf52e747240a67c280cf7050bfd`,
@@ -62,6 +65,20 @@ without exposing the password in argv or logs. D-Bus with a passed pipe FD
 for the password is one candidate; a private socket is another. FD passing
 and mediation have not been tested for these consumers. Transport loss must
 fail closed, not turn into a successful PAM check.
+
+**Scope limit:** ordinary checks need no writable shadow access in the
+confined caller, but this drop-in does not handle all writes in the PAM stack.
+When lockout policy is enabled, `pam_faillock` records/clears failure tallies
+separately. GDM's reauthentication path can call `pam_chauthtok()` when an
+account check requires a password change; login can do the same. The Base's
+`common-password` supports both Unix and extrausers password updates, which
+need their own privileged writer and cannot be forwarded through
+`unix_chkpwd`/`pam_extrausers_chkpwd`. Reauthentication omits
+`pam_open_session()`, not authentication, account or conditional password
+change. These are dependencies for a complete login/unlock design, not new
+capabilities of this helper-check proposal; see the
+[full-stack alternative](proposal-pam-stack-coredesktop.md) and
+[research findings](research-session-login.md#gnome-shell-lockunlock-and-pam-write-boundaries).
 
 **Authorization is at the service, not in the drop-in.** Limit callers to
 connected, explicitly authorized GDM/locker apps; the service must verify the
@@ -142,7 +159,10 @@ Before selection, trace both PAM modules under the actual confined root GDM
 worker and each intended locker: verify helper invocation (or lack of it),
 namespace-visible paths and confinement transitions. Check valid/invalid and
 empty passwords, unknown users, both databases, `nullok`/`nonull`, expiry
-status/stdout, and service failure. Test that an unauthorized app or locker
-cannot check another account, and that no password appears in argv, IPC
+status/stdout, lockout tally behavior and service failure. Establish what
+happens on an expired password requiring `pam_chauthtok()`; a check-only
+adapter must not be mistaken for a password-update implementation. Test
+that an unauthorized app or locker cannot check another account, and that
+no password appears in argv, IPC
 message fields or logs. No such VM test or security boundary check was done
 in this review.
