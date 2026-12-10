@@ -1,15 +1,17 @@
 # Thin org.freedesktop.Accounts service in the core26 base
 
-Status: **under discussion**. Exploration only — nothing built. The D-Bus
-surface and its consumers are recorded in
+Status: **under discussion**. The thin replacement has not been built. The
+current desktop base instead stages a source-built real daemon; an
+[archive-built daemon with helper compatibility](proposal-accounts-compat.md)
+is another alternative. The D-Bus surface and its consumers are recorded in
 [research-accounts-dbus-api.md](research-accounts-dbus-api.md).
 
 ## Idea
 
 Ship a small standalone service in the core26 base snap that implements the
 `org.freedesktop.Accounts` system-bus API instead of the real accountsservice
-daemon (currently a provider snap, commit `c791afc`, in the desktop model).
-The service runs unconfined like other base daemons; snapd mediates **client**
+daemon (previously a provider snap, commit `c791afc`, in the 2026-11-26
+model). The service runs unconfined like other base daemons; snapd mediates **client**
 access with AppArmor D-Bus rules. It is D-Bus activated
 (`org.freedesktop.Accounts.service` + a `Type=dbus` systemd unit, exactly the
 wiring the base already uses for hostname1/login1/PolicyKit1).
@@ -113,9 +115,9 @@ Acceptance can reuse the accountsservice snap's existing smoke coverage
 
 ## Open items
 
-- Name of the binary/unit vs the real daemon's, and migration from the
-  current provider snap in the model (both must not run at once during a
-  transition image).
+- Name of the binary/unit vs the real daemon's, and migration from either
+  the base-shipped daemon or the former provider snap (two services must not
+  own the bus name during a transition image).
 - `DaemonVersion` value to report; whether any consumer gates on it.
 - Whether NSS ordering (`files` before `extrausers`) matches the expected
   local-account set (extrausers UID range vs system accounts).
@@ -133,5 +135,7 @@ Acceptance can reuse the accountsservice snap's existing smoke coverage
   surface, GDM consumer mapping, base wiring pattern, current image state.
 - [login-accountsservice.md](login-accountsservice.md) — payload and backend
   sizing for the accountsservice-in-base question.
+- [proposal-accounts-compat.md](proposal-accounts-compat.md) — alternative
+  retaining the archive daemon with private helper replacements.
 - [proposal-base-integration.md](proposal-base-integration.md) — general base
   composition contracts this would join.

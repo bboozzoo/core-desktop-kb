@@ -219,6 +219,8 @@ snap in the model; see the proposal's migration section.
 
 ## Related documents
 
+- [proposal-accounts-compat.md](proposal-accounts-compat.md) — proposed
+  archive-built daemon with helper compatibility.
 - [proposal-accounts-thin-service.md](proposal-accounts-thin-service.md) — the
   thin base service plan built on this surface.
 - [login-accountsservice.md](login-accountsservice.md) — payload sizing and the

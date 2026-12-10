@@ -184,6 +184,8 @@ instead of +8.25 MiB / 2.70 MiB.
 
 ## Related documents
 
+- [proposal-accounts-compat.md](proposal-accounts-compat.md) — proposed use of
+  the archive daemon with unit-private extrausers helpers.
 - [proposal-base-integration.md](proposal-base-integration.md) — where in the
   base composition such payload would land, and its contracts.
 - [research-session-login.md](research-session-login.md) — `org.freedesktop.Accounts`
