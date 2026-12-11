@@ -45,6 +45,7 @@ available feature.
 | [proposal-accounts-compat.md](proposal-accounts-compat.md) | Archive-built AccountsService in the desktop base with unit-private extrausers helper replacements; alternatives and validation. |
 | [proposal-pam-chkpwd-rpc.md](proposal-pam-chkpwd-rpc.md) | Candidate confined PAM helper-path drop-ins forwarding Unix and extrausers password checks to an unconfined base service; helper contracts, authority limits and prerequisites. |
 | [proposal-pam-stack-coredesktop.md](proposal-pam-stack-coredesktop.md) | Full host-owned PAM transactions through a confined adapter: SSSD alternatives, persistence, wallet/session state, snap-local keyring hooks, PAM policy drafts, launch-context and GDM integration options, complexity and validation. |
+| [proposal-systemd-homed.md](proposal-systemd-homed.md) | Future homed compatibility through host-owned PAM: integration path, home visibility and lifetime, reauthentication constraints and validation; no adoption decision. |
 | [proposal-ipc.md](proposal-ipc.md) | Preferred but untested hybrid of dedicated Varlink sockets and a private, policy-mediated D-Bus bus; binding model, flow diagrams, alternatives, host/target-account/session execution contexts, authorization and lifecycle checks. |
 
 ## Topic shortcuts

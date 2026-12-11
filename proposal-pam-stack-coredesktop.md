@@ -32,6 +32,10 @@ PAM policy drafts and host-PAM launch-context alternatives. Related documents:
   models and general login authority. Its model B trusts the login provider's
   PAM result; this alternative instead retains that result in the host and
   binds launch to it. The two contracts must not be silently combined.
+- [Future homed integration](proposal-systemd-homed.md) records the requirement
+  not to block a hypothetical Ubuntu adoption: backend-independent PAM, home
+  activation visibility, lifetime and home-independent reauthentication.
+  It is not a decision to adopt homed or a claim of tested compatibility.
 - [Base integration](proposal-base-integration.md) owns packaging/composition;
   [session setup](proposal-session-setup.md) owns provider registration and
   environment publication for independently started user services.
